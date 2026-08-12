@@ -161,20 +161,31 @@ def download_requests(url: str, dest: Path) -> None:
 def ensure_file(dest: Path, url: str, entry: dict, force: bool, use_requests: bool = False) -> bool:
     """Download unless the file already matches its manifest checksum.
 
-    Returns True when the file changed (or is newly recorded)."""
+    A file that MISMATCHES its recorded checksum is re-downloaded, never
+    re-pinned — otherwise this function would launder drift into the manifest
+    and the downstream cross-check would go green on a corrupted file
+    (airquality_fetch treats its immutable annual files the same way). A file
+    with no manifest record yet (first run over pre-staged downloads) is
+    recorded as-is; fetched_at then reflects the file's mtime, because this
+    run did not fetch it. Returns True when the file changed or is newly
+    recorded."""
     if not force and dest.exists() and entry.get("sha256") == common.sha256_file(dest):
         print(f"{dest.name}: unchanged, skipped")
         return False
-    if force or not dest.exists():
+    mismatched = dest.exists() and "sha256" in entry
+    if force or mismatched or not dest.exists():
         print(f"{dest.name}: downloading …")
         (download_requests if use_requests else download_urllib)(url, dest)
+        fetched_at = datetime.now(timezone.utc)
+    else:
+        fetched_at = datetime.fromtimestamp(dest.stat().st_mtime, tz=timezone.utc)
     entry.update(
         {
             "url": url,
             "file": str(dest.relative_to(common.DATA_RAW)),
             "bytes": dest.stat().st_size,
             "sha256": common.sha256_file(dest),
-            "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "fetched_at": fetched_at.isoformat(timespec="seconds"),
         }
     )
     return True
@@ -217,6 +228,8 @@ def load_da_to_csd() -> dict[str, str]:
         name = next(n for n in zf.namelist() if n.endswith(".csv"))
         da_csd: dict[str, str] = {}
         with zf.open(name) as raw:
+            # StatCan ships these CSVs as cp1252/latin-1 (accented French
+            # geography names), not UTF-8; latin-1 decodes every byte.
             reader = csv.reader(io.TextIOWrapper(raw, encoding="latin-1"))
             header = next(reader)
             i_da = next(i for i, c in enumerate(header) if c.upper().startswith("DAUID"))
@@ -353,7 +366,7 @@ def main() -> int:
     if "statcan_da_boundaries" in changed or not DA_GEOMETRY.exists():
         stats = ingest_boundaries()
         print(f"da-5915.json: {stats['das']} DA polygons")
-    boundary_entry["derived_file"] = str(DA_GEOMETRY.relative_to(common.DATA_RAW))
+    boundary_entry["derived_file"] = str(DA_GEOMETRY.relative_to(common.REPO_ROOT))
     boundary_entry["derived_sha256"] = common.sha256_file(DA_GEOMETRY)
 
     profile_entry = reference["statcan_census_profile_2021_bc"]
@@ -374,7 +387,7 @@ def main() -> int:
     if "bc_reg_265_2023" in changed or not BCREG_STATIONS.exists():
         stats = ingest_bcreg()
         print(f"bcreg-265-2023-stations.json: {stats['stations']} schedule entries")
-    bcreg_entry["derived_file"] = str(BCREG_STATIONS.relative_to(common.DATA_RAW))
+    bcreg_entry["derived_file"] = str(BCREG_STATIONS.relative_to(common.REPO_ROOT))
     bcreg_entry["derived_sha256"] = common.sha256_file(BCREG_STATIONS)
 
     common.save_manifest(manifest)

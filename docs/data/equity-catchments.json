@@ -1,8 +1,9 @@
 {
- "generatedAt": "2026-08-12T05:43:59+00:00",
+ "generatedAt": "2026-08-12T06:07:59+00:00",
  "spec": "048",
  "method": {
   "coordinateSource": "BC Reg 265/2023 Schedule (statutory TOA centre points)",
+  "coordinateDatum": "the regulation states no datum; coordinates treated as WGS84 (a NAD83(CSRS) reading differs by ~1 m here, immaterial at these margins)",
   "crs": "EPSG:3157",
   "radiiM": [
    800,
@@ -20,14 +21,15 @@
   "censusCaveats": [
    "2021 income describes the 2020 income year; pandemic transfers lowered low-income prevalence (StatCan, The Daily 2022-07-13)",
    "transit-commute shares reflect May 2021 pandemic commuting and are excluded from the Tier 2 rule",
-   "counts randomly rounded to base 5 by StatCan"
+   "counts randomly rounded to base 5 by StatCan",
+   "tenure, shelter, immigration, visible-minority, and commuting measures are 25%-sample (long-form) data and carry sampling variability; income and LIM-AT are 100% data"
   ],
   "versions": {
    "shapely": "2.1.2",
    "pyproj": "3.7.2"
   },
   "invariants": {
-   "tilingMaxResidual": 7.757945787915506e-07,
+   "tilingMaxResidual": 7.8e-07,
    "populationReconstruction": {
     "covDaSum": 662248,
     "csdPublished": 662248
@@ -1624,28 +1626,57 @@
   }
  },
  "tier2": {
-  "rule": "uncovered-8 median on the disadvantage side of the covered-12 median on immigrant share AND at least one of {median household income, LIM-AT} (income and LIM-AT count as one dimension), AND at least 6 of 8 uncovered stations individually on the disadvantage side of those dimensions",
-  "coveredMedians": {
-   "immigrantShare": 0.37134999999999996,
-   "medianHhIncome": 81187.0,
-   "limatShare": 0.1636
+  "rule": "uncovered-8 median on the disadvantage side of the covered-12 median on immigrant share AND at least one of {median household income, LIM-AT} (income and LIM-AT count as one dimension), AND at least 6 of 8 uncovered stations individually on the disadvantage side of those dimensions; primary radius 800 m (the statutory outer tier)",
+  "radius800": {
+   "coveredMedians": {
+    "immigrantShare": 0.37134999999999996,
+    "medianHhIncome": 81187.0,
+    "limatShare": 0.1636
+   },
+   "uncoveredMedians": {
+    "immigrantShare": 0.5199,
+    "medianHhIncome": 80057.0,
+    "limatShare": 0.12564999999999998
+   },
+   "coveredMediansExDtes": {
+    "immigrantShare": 0.3809,
+    "medianHhIncome": 81187.0,
+    "limatShare": 0.1636
+   },
+   "dimensionPass": {
+    "immigrantShare": true,
+    "medianHhIncome": true,
+    "limatShare": false
+   },
+   "individualOnDisadvantageSide": 6,
+   "individualIncomeOnlyReading": 5,
+   "pass": true
   },
-  "uncoveredMedians": {
-   "immigrantShare": 0.5199,
-   "medianHhIncome": 80057.0,
-   "limatShare": 0.12564999999999998
+  "radius400": {
+   "coveredMedians": {
+    "immigrantShare": 0.37944999999999995,
+    "medianHhIncome": 83123.5,
+    "limatShare": 0.16565
+   },
+   "uncoveredMedians": {
+    "immigrantShare": 0.50105,
+    "medianHhIncome": 77937.5,
+    "limatShare": 0.13125
+   },
+   "coveredMediansExDtes": {
+    "immigrantShare": 0.37944999999999995,
+    "medianHhIncome": 83123.5,
+    "limatShare": 0.16565
+   },
+   "dimensionPass": {
+    "immigrantShare": true,
+    "medianHhIncome": true,
+    "limatShare": false
+   },
+   "individualOnDisadvantageSide": 5,
+   "individualIncomeOnlyReading": 5,
+   "pass": false
   },
-  "coveredMediansExDtes": {
-   "immigrantShare": 0.3809,
-   "medianHhIncome": 81187.0,
-   "limatShare": 0.1636
-  },
-  "dimensionPass": {
-   "immigrantShare": true,
-   "medianHhIncome": true,
-   "limatShare": false
-  },
-  "individualOnDisadvantageSide": 6,
-  "pass": true
+  "disclosure": "The 800 m pass is knife-edge: exactly 6/8, with the sixth station qualifying via a 0.4 pp LIM-AT margin on a dimension whose group-level direction is reversed; the rule fails at the 400 m companion radius and under the income-only reading of the individual clause. The robust contrast, stable across radii, readings, and estimators, is immigrant share and visible-minority share."
  }
 }

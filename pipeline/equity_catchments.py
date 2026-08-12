@@ -62,7 +62,10 @@ RADII = (800, 400)
 QUAD_SEGS = 64
 COVERED_THRESHOLD_M = 500  # matches the site's DOCKED_TRANSIT_RADIUS_M
 SUPPRESSION_GATE = 0.10
-TILING_TOLERANCE = 1e-6
+# A missed DA registers at 1e-4 or worse (a few hundred m² against a ~2 km²
+# buffer); observed floating-point/GEOS residual is ~8e-7. 1e-5 separates the
+# two regimes with headroom for GEOS patch releases inside the pinned minor.
+TILING_TOLERANCE = 1e-5
 BOARDINGS_YEAR = "2024"
 # The two covered stations whose buffers touch the Downtown Eastside; the
 # pre-registered Tier 2 sensitivity recomputes covered medians without them.
@@ -98,7 +101,10 @@ def verify_against_manifest() -> dict:
     return reference
 
 
-def haversine_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle metres, lat-first — the argument order icbc_context.py and
+    src/data/index.ts already use; a second convention in the same package
+    would invite transposed call sites."""
     rad = math.pi / 180
     h = (
         math.sin((lat2 - lat1) * rad / 2) ** 2
@@ -253,8 +259,15 @@ def profile_polygon(polygon, ids, polygons, tree, values) -> dict:
     return out
 
 
-def tier2(stations: list[dict], radius_key: str) -> dict:
-    """The pre-registered go/no-go: direction-specified median comparison."""
+def tier2_at(stations: list[dict], radius_key: str) -> dict:
+    """The pre-registered rule evaluated at one radius.
+
+    The individual clause is implemented with the OR reading of "income and
+    LIM-AT count as one dimension" (a station is on the disadvantage side if
+    its income is below OR its LIM-AT above the covered median). The stricter
+    income-only count is reported alongside so the paper can disclose that
+    the adjudication is not robust to the reading — the statistical-honesty
+    review showed the two readings disagree."""
     covered = [s for s in stations if s["covered"]]
     uncovered = [s for s in stations if not s["covered"]]
 
@@ -274,29 +287,49 @@ def tier2(stations: list[dict], radius_key: str) -> dict:
     }
     group_pass = dims["immigrantShare"] and (dims["medianHhIncome"] or dims["limatShare"])
 
-    individual = 0
+    individual = income_only = 0
     for s in uncovered:
         row = s[radius_key]
-        income_side = (
-            row["medianHhIncome"] < cov_med["medianHhIncome"]
-            or row["limatShare"] > cov_med["limatShare"]
-        )
-        if row["immigrantShare"] > cov_med["immigrantShare"] and income_side:
-            individual += 1
+        if row["immigrantShare"] > cov_med["immigrantShare"]:
+            if row["medianHhIncome"] < cov_med["medianHhIncome"]:
+                income_only += 1
+                individual += 1
+            elif row["limatShare"] > cov_med["limatShare"]:
+                individual += 1
 
     return {
-        "rule": (
-            "uncovered-8 median on the disadvantage side of the covered-12 median on "
-            "immigrant share AND at least one of {median household income, LIM-AT} "
-            "(income and LIM-AT count as one dimension), AND at least 6 of 8 uncovered "
-            "stations individually on the disadvantage side of those dimensions"
-        ),
         "coveredMedians": cov_med,
         "uncoveredMedians": unc_med,
         "coveredMediansExDtes": medians(covered, DTES_ADJACENT),
         "dimensionPass": dims,
         "individualOnDisadvantageSide": individual,
+        "individualIncomeOnlyReading": income_only,
         "pass": bool(group_pass and individual >= 6),
+    }
+
+
+def tier2(stations: list[dict]) -> dict:
+    """Both statutory radii adjudicated and the fragility stated in-band."""
+    at800 = tier2_at(stations, "catchment800")
+    at400 = tier2_at(stations, "catchment400")
+    return {
+        "rule": (
+            "uncovered-8 median on the disadvantage side of the covered-12 median on "
+            "immigrant share AND at least one of {median household income, LIM-AT} "
+            "(income and LIM-AT count as one dimension), AND at least 6 of 8 uncovered "
+            "stations individually on the disadvantage side of those dimensions; "
+            "primary radius 800 m (the statutory outer tier)"
+        ),
+        "radius800": at800,
+        "radius400": at400,
+        "disclosure": (
+            "The 800 m pass is knife-edge: exactly 6/8, with the sixth station "
+            "qualifying via a 0.4 pp LIM-AT margin on a dimension whose group-level "
+            "direction is reversed; the rule fails at the 400 m companion radius and "
+            "under the income-only reading of the individual clause. The robust "
+            "contrast, stable across radii, readings, and estimators, is immigrant "
+            "share and visible-minority share."
+        ),
     }
 
 
@@ -308,15 +341,19 @@ def main() -> int:
     tree = STRtree(polygons)
     land_union = unary_union(polygons)
 
-    docks = json.loads(
+    gbfs = json.loads(
         (common.GBFS_DIR / "station_information.json").read_text(encoding="utf-8")
-    )["data"]["stations"]
-    dock_coords = [(d["lon"], d["lat"]) for d in docks]
+    )
+    docks = gbfs["data"]["stations"]
+    dock_coords = [(d["lat"], d["lon"]) for d in docks]
+    # Derived from the feed itself, not hand-written: a refetched snapshot
+    # updates this date on the next regeneration instead of silently rotting.
+    dock_snapshot = datetime.fromtimestamp(gbfs["last_updated"], tz=timezone.utc).date().isoformat()
 
     max_tiling_residual = 0.0
     for station in stations:
         station["nearestDockM"] = round(
-            min(haversine_m(station["lon"], station["lat"], lon, lat) for lon, lat in dock_coords)
+            min(haversine_m(station["lat"], station["lon"], lat, lon) for lat, lon in dock_coords)
         )
         station["covered"] = station["nearestDockM"] < COVERED_THRESHOLD_M
         centre = shp_transform(_LL_TO_3157, Point(station["lon"], station["lat"]))
@@ -394,12 +431,16 @@ def main() -> int:
         "spec": "048",
         "method": {
             "coordinateSource": "BC Reg 265/2023 Schedule (statutory TOA centre points)",
+            "coordinateDatum": (
+                "the regulation states no datum; coordinates treated as WGS84 "
+                "(a NAD83(CSRS) reading differs by ~1 m here, immaterial at these margins)"
+            ),
             "crs": "EPSG:3157",
             "radiiM": list(RADII),
             "quadSegs": QUAD_SEGS,
             "coveredThresholdM": COVERED_THRESHOLD_M,
             "nearestDockMethod": "haversine to all docks in the GBFS snapshot",
-            "dockSnapshot": "2026-07-21",
+            "dockSnapshot": dock_snapshot,
             "dockCount": len(dock_coords),
             "boardings": f"TSPR 2025 CSV, calendar {BOARDINGS_YEAR}, average weekday (M-F)",
             "arealInterpolation": "DA weight = population x (DA area share inside buffer); uniform within-DA density assumed",
@@ -409,10 +450,14 @@ def main() -> int:
                 "2021 income describes the 2020 income year; pandemic transfers lowered low-income prevalence (StatCan, The Daily 2022-07-13)",
                 "transit-commute shares reflect May 2021 pandemic commuting and are excluded from the Tier 2 rule",
                 "counts randomly rounded to base 5 by StatCan",
+                "tenure, shelter, immigration, visible-minority, and commuting measures are 25%-sample (long-form) data and carry sampling variability; income and LIM-AT are 100% data",
             ],
             "versions": {"shapely": shapely.__version__, "pyproj": pyproj.__version__},
             "invariants": {
-                "tilingMaxResidual": max_tiling_residual,
+                # Two significant figures: enough to see the headroom against
+                # TILING_TOLERANCE, coarse enough that a GEOS patch bump does
+                # not break the byte-for-byte freshness comparison.
+                "tilingMaxResidual": float(f"{max_tiling_residual:.1e}"),
                 "populationReconstruction": {"covDaSum": cov_sum, "csdPublished": csd_pop},
             },
         },
@@ -426,7 +471,7 @@ def main() -> int:
             for s in stations
         ],
         "groups": groups,
-        "tier2": tier2(stations, "catchment800"),
+        "tier2": tier2(stations),
     }
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -440,7 +485,14 @@ def main() -> int:
     print(f"  covered {len(covered_names)} / uncovered {20 - len(covered_names)}")
     print(f"  uncovered weekday boardings: {groups['uncovered']['weekdayBoardings']:,}")
     print(f"  tiling max residual: {max_tiling_residual:.2e}")
-    print(f"  tier2 pass: {payload['tier2']['pass']}")
+    tier = payload["tier2"]
+    print(
+        f"  tier2: 800 m pass={tier['radius800']['pass']} "
+        f"({tier['radius800']['individualOnDisadvantageSide']}/8, "
+        f"income-only {tier['radius800']['individualIncomeOnlyReading']}/8); "
+        f"400 m pass={tier['radius400']['pass']} "
+        f"({tier['radius400']['individualOnDisadvantageSide']}/8)"
+    )
     return 0
 
 

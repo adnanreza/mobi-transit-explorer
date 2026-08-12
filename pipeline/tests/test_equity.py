@@ -60,6 +60,24 @@ def test_crosswalk_matches_geojson_when_present(crosswalk):
     assert {row["geojson_name"] for row in crosswalk} == names
 
 
+def test_crosswalk_resolves_in_tspr_when_present(crosswalk):
+    if not census_fetch.TSPR_CSV.exists():
+        pytest.skip("data-raw/translink not present")
+    with census_fetch.TSPR_CSV.open(encoding="utf-8-sig") as handle:
+        tspr_names = {row["StationName"] for row in csv.DictReader(handle)}
+    unresolved = [r["tspr_name"] for r in crosswalk if r["tspr_name"] not in tspr_names]
+    assert unresolved == []
+
+
+def test_crosswalk_resolves_in_bcreg_schedule_when_present(crosswalk):
+    if not census_fetch.BCREG_STATIONS.exists():
+        pytest.skip("data-raw/geo bcreg parse not present")
+    schedule = json.loads(census_fetch.BCREG_STATIONS.read_text(encoding="utf-8"))
+    reg_names = {s["name"] for s in schedule["stations"]}
+    unresolved = [r["bcreg_name"] for r in crosswalk if r["bcreg_name"] not in reg_names]
+    assert unresolved == []
+
+
 # --------------------------------------------------------------------------- #
 # Extract: reconstruction to the published CSD totals (join/ID/unit check).
 # --------------------------------------------------------------------------- #
@@ -134,6 +152,11 @@ def test_suppression_below_gate_everywhere(artifact):
         for radius in ("catchment800", "catchment400"):
             for key, share in station[radius]["suppressedPopulationShare"].items():
                 assert share <= 0.10, f"{station['display']} {radius} {key}"
+    for label in ("covered", "uncovered"):
+        for radius in ("union800", "union400"):
+            block = artifact["groups"][label][radius]
+            for key, share in block["suppressedPopulationShare"].items():
+                assert share <= 0.10, f"{label} {radius} {key}"
 
 
 def test_every_share_is_a_valid_fraction(artifact):
@@ -184,13 +207,53 @@ def test_method_metadata_pins_the_registered_choices(artifact):
     assert method["dockCount"] == 261
 
 
-def test_tier2_adjudication_recorded(artifact):
+def test_tier2_recomputes_from_station_rows(artifact):
+    """Re-derive the adjudication from the per-station values, independently
+    of the tier2 block's own recorded components, at both radii."""
+    import statistics
+
+    for radius, key in (("radius800", "catchment800"), ("radius400", "catchment400")):
+        block = artifact["tier2"][radius]
+        covered = [s[key] for s in artifact["stations"] if s["covered"]]
+        uncovered = [s[key] for s in artifact["stations"] if not s["covered"]]
+        cov_med = {
+            k: statistics.median(r[k] for r in covered)
+            for k in ("immigrantShare", "medianHhIncome", "limatShare")
+        }
+        unc_med = {
+            k: statistics.median(r[k] for r in uncovered)
+            for k in ("immigrantShare", "medianHhIncome", "limatShare")
+        }
+        assert block["coveredMedians"] == pytest.approx(cov_med)
+        assert block["uncoveredMedians"] == pytest.approx(unc_med)
+        individual = sum(
+            1 for r in uncovered
+            if r["immigrantShare"] > cov_med["immigrantShare"]
+            and (
+                r["medianHhIncome"] < cov_med["medianHhIncome"]
+                or r["limatShare"] > cov_med["limatShare"]
+            )
+        )
+        assert block["individualOnDisadvantageSide"] == individual
+        group_pass = unc_med["immigrantShare"] > cov_med["immigrantShare"] and (
+            unc_med["medianHhIncome"] < cov_med["medianHhIncome"]
+            or unc_med["limatShare"] > cov_med["limatShare"]
+        )
+        assert block["pass"] == (group_pass and individual >= 6)
+
+
+def test_tier2_fragility_is_disclosed(artifact):
+    """The knife-edge adjudication must stay disclosed in-band: nominal pass
+    at 800 m only, failure at 400 m and under the income-only reading.
+    These pins are the statistical-honesty review's findings 1-2; if the data
+    changes enough to move them, the paper's framing needs re-adjudication."""
     tier2 = artifact["tier2"]
-    assert set(tier2["dimensionPass"]) == {"immigrantShare", "medianHhIncome", "limatShare"}
-    group_pass = tier2["dimensionPass"]["immigrantShare"] and (
-        tier2["dimensionPass"]["medianHhIncome"] or tier2["dimensionPass"]["limatShare"]
-    )
-    assert tier2["pass"] == (group_pass and tier2["individualOnDisadvantageSide"] >= 6)
+    assert tier2["radius800"]["pass"] is True
+    assert tier2["radius800"]["individualOnDisadvantageSide"] == 6
+    assert tier2["radius800"]["individualIncomeOnlyReading"] == 5
+    assert tier2["radius400"]["pass"] is False
+    assert tier2["radius400"]["individualOnDisadvantageSide"] == 5
+    assert "fails at the 400 m companion radius" in tier2["disclosure"]
 
 
 def test_baseline_matches_published_csd_values(artifact):
