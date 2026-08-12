@@ -86,9 +86,27 @@ def test_write_report_handles_every_real_reference_shape(tmp_path, monkeypatch):
             "accessed_at": "2026-07-29",
             "filtered_sha256": "f" * 64,
         },
+        # Spec 048 shape: a file entry carrying nested dicts (licence,
+        # characteristic_ids) plus derived_* scalars. Nested dicts crashed or
+        # dumped in earlier inventory versions (specs 039/046, per 047).
+        "statcan_census_profile_2021_bc": {
+            "file": "census/98-401-X2021006_BC_CB_eng_CSV.zip",
+            "bytes": 307_048_228,
+            "fetched_at": "2026-08-11",
+            "sha256": "a" * 64,
+            "url": "https://example.test/profile.zip",
+            "licence": {"name": "Statistics Canada Open Licence", "url": "x", "attribution": "y"},
+            "characteristic_ids": {"1": "population", "243": "median_hh_income"},
+            "derived_file": "docs/data/census-extract-5915.csv",
+            "derived_sha256": "b" * 64,
+        },
     }
     inventory.write_report([], [], {"trips": {}, "reference": reference})
     text = (tmp_path / "inventory.md").read_text(encoding="utf-8")
     assert "- `geo/station_information.json` (123,456 bytes, fetched 2026-06-01)" in text
     assert "- `icbc/vancouver-ubc-cyclist-crashes.csv` (4,526 rows, fetched 2026-07-29)" in text
     assert "- `ec_weather` (" in text
+    assert "- `census/98-401-X2021006_BC_CB_eng_CSV.zip` (307,048,228 bytes, fetched 2026-08-11)" in text
+    # The nested dicts must not be dumped wholesale into the report.
+    assert "characteristic_ids" not in text
+    assert "attribution" not in text

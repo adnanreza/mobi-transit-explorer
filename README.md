@@ -110,7 +110,7 @@ Cloudflare Pages serving `dist/` at [mobi-transit-explorer.adnanreza.com](https:
 
 ## License and credits
 
-**Code** is MIT-licensed (see `LICENSE`). **The MIT license does not extend to data**: the generated files under `src/data/generated/` and `docs/data-quality-report.md` are analysis outputs derived from Vancouver Bike Share Inc. (Mobi) system data, published here solely as source material for this independent, non-commercial analysis under the [Mobi Data License Agreement](https://www.mobibikes.ca/en/system-data); they may not be redistributed for commercial purposes or treated as MIT-licensed. Raw trip data is never committed.
+**Code** is MIT-licensed (see `LICENSE`). **The MIT license does not extend to data**: the generated files under `src/data/generated/` and `docs/data-quality-report.md` are analysis outputs derived from Vancouver Bike Share Inc. (Mobi) system data, published here solely as source material for this independent, non-commercial analysis under the [Mobi Data License Agreement](https://www.mobibikes.ca/en/system-data); they may not be redistributed for commercial purposes or treated as MIT-licensed. Raw trip data is never committed. The files under `docs/data/` are adapted from Statistics Canada and TransLink open data and carry those licences (below), not MIT.
 
 On acquisition: `pipeline/download.py` mirrors the same publicly linked trip files that appear on VBS's system-data page: the same files a person clicks to download manually. Manually downloading files into `data-raw/` is an equally supported path (the checksum manifest verifies either). Questions about the agreement go to info@mobibikes.ca.
 
@@ -119,6 +119,8 @@ On acquisition: `pipeline/download.py` mirrors the same publicly linked trip fil
 Geometry and transit locations from [City of Vancouver Open Data](https://opendata.vancouver.ca) (Open Government Licence – Vancouver). Weather based on [Environment and Climate Change Canada](https://climate.weather.gc.ca) data.
 
 Air quality from the [BC ENV Air Data Archive](https://catalogue.data.gov.bc.ca/dataset/77eeadf4-0c19-48bf-a47a-fa9eef01f409). Contains information licensed under the Open Government Licence – British Columbia.
+
+Station catchment demographics adapted from Statistics Canada, Census Profile, 2021 Census of Population (98-401-X2021006) and 2021 Census geography products, under the [Statistics Canada Open Licence](https://www.statcan.gc.ca/en/reference/licence). This does not constitute an endorsement by Statistics Canada of this product. Station boardings from TransLink's Transit Service Performance Review: contains information licensed under the [Open Government Licence – TransLink](https://www.translink.ca/open-government-licence-translink). Station coordinates from the Vancouver Transit-Oriented Areas Regulation, BC Reg 265/2023.
 
 Crash context is derived from ICBC data under the [Open Data Licence for ICBC Information](https://www.icbc.com/policies/open-data-licence), which requires both of the following, reproduced verbatim:
 

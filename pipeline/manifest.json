@@ -915,6 +915,97 @@
       "rows": 4526,
       "crashes": 4536,
       "crashes_with_coordinates": 4199
+    },
+    "statcan_da_boundaries": {
+      "licence": {
+        "name": "Statistics Canada Open Licence",
+        "url": "https://www.statcan.gc.ca/en/reference/licence",
+        "attribution": "Adapted from Statistics Canada, Census Profile, 2021 Census of Population (98-401-X2021006) and 2021 Census geography products. This does not constitute an endorsement by Statistics Canada of this product."
+      },
+      "url": "https://www12.statcan.gc.ca/census-recensement/2021/geo/sip-pis/boundary-limites/files-fichiers/lda_000b21a_e.zip",
+      "file": "census/lda_000b21a_e.zip",
+      "bytes": 197042003,
+      "sha256": "cb8e00a1165d8f309a62884860112944ea5acc177bb926d966b4a51fbd0c9ecb",
+      "fetched_at": "2026-08-12T05:40:49+00:00",
+      "derived_file": "census/da-5915.json",
+      "derived_sha256": "2cee53fd6bf775b2b499dda674bb7f4544e6a441eb9b49778611bbeee0881d76"
+    },
+    "statcan_census_profile_2021_bc": {
+      "licence": {
+        "name": "Statistics Canada Open Licence",
+        "url": "https://www.statcan.gc.ca/en/reference/licence",
+        "attribution": "Adapted from Statistics Canada, Census Profile, 2021 Census of Population (98-401-X2021006) and 2021 Census geography products. This does not constitute an endorsement by Statistics Canada of this product."
+      },
+      "url": "https://www12.statcan.gc.ca/census-recensement/2021/dp-pd/prof/details/download-telecharger/comp/GetFile.cfm?Lang=E&FILETYPE=CSV&GEONO=006_BC_CB",
+      "file": "census/98-401-X2021006_BC_CB_eng_CSV.zip",
+      "bytes": 307048228,
+      "sha256": "067f53dfefece572dc9c83d24d90226cc7b7e217b90c4f724a21ffd90457f36f",
+      "fetched_at": "2026-08-12T05:40:50+00:00",
+      "derived_file": "docs/data/census-extract-5915.csv",
+      "derived_sha256": "028d8408d70d35bcf992be2b3684169f0353cff7a39b18ef630fb2676699926c",
+      "characteristic_ids": {
+        "1": "population",
+        "8": "age_universe",
+        "14": "age_15_19",
+        "15": "age_20_24",
+        "242": "income_households",
+        "243": "median_hh_income",
+        "244": "median_hh_income_at",
+        "251": "avg_income_households",
+        "252": "avg_hh_income",
+        "335": "limat_universe",
+        "340": "limat_count",
+        "345": "limat_pct",
+        "1414": "tenure_households",
+        "1416": "renter_households",
+        "1465": "shelter_households",
+        "1467": "shelter_30pct",
+        "1527": "immigration_universe",
+        "1529": "immigrants",
+        "1536": "immigrants_2016_2021",
+        "1683": "vismin_universe",
+        "1684": "vismin",
+        "2603": "commute_universe",
+        "2607": "commute_transit"
+      }
+    },
+    "statcan_gaf_2021": {
+      "licence": {
+        "name": "Statistics Canada Open Licence",
+        "url": "https://www.statcan.gc.ca/en/reference/licence",
+        "attribution": "Adapted from Statistics Canada, Census Profile, 2021 Census of Population (98-401-X2021006) and 2021 Census geography products. This does not constitute an endorsement by Statistics Canada of this product."
+      },
+      "url": "https://www12.statcan.gc.ca/census-recensement/2021/geo/aip-pia/attribute-attribs/files-fichiers/2021_92-151_X.zip",
+      "file": "census/2021_92-151_X.zip",
+      "bytes": 9832890,
+      "sha256": "918aa8502d9d95b1ae5ce437ed9674e0977ec55977c08b8d01822a9dab6fe5da",
+      "fetched_at": "2026-08-12T05:40:50+00:00"
+    },
+    "translink_tspr_2025": {
+      "licence": {
+        "name": "Open Government Licence – TransLink",
+        "url": "https://www.translink.ca/open-government-licence-translink",
+        "attribution": "Contains information licensed under the Open Government Licence – TransLink."
+      },
+      "url": "https://www.translink.ca/-/media/translink/documents/plans-and-projects/managing-the-transit-network/tspr/csv-data/2025/tspr2025_skytrain_yearstation.csv",
+      "file": "translink/tspr2025_skytrain_yearstation.csv",
+      "bytes": 12209,
+      "sha256": "26c9f44de063ff641fe3d4f34b0e3b55da640b4dc7c896538fae4d48afa2dfec",
+      "fetched_at": "2026-08-12T05:40:50+00:00"
+    },
+    "bc_reg_265_2023": {
+      "licence": {
+        "name": "© King's Printer, Victoria, British Columbia",
+        "url": "https://www.bclaws.gov.bc.ca/standards/Licence.html",
+        "citation": "Vancouver Transit-Oriented Areas Regulation, BC Reg 265/2023, Schedule"
+      },
+      "url": "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/265_2023",
+      "file": "geo/bcreg_265_2023.html",
+      "bytes": 18472,
+      "sha256": "1f009568d2545c89e9a6daa1fe5e6a93eaed0aa7752d87a1deb3f0459542a456",
+      "fetched_at": "2026-08-12T05:40:50+00:00",
+      "derived_file": "geo/bcreg-265-2023-stations.json",
+      "derived_sha256": "33d710b68fe66b9462cb1bfffc3c1a5856c539f24eb5a59362d9e0ea04771954"
     }
   }
 }

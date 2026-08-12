@@ -5,3 +5,11 @@ pytest>=8
 scikit-learn>=1.5
 numpy>=1.26
 tableauhyperapi>=0.0.19484
+# Spec 048 geometry stack. GEOS/PROJ versions move buffer vertices in the
+# last decimal places; the artifact rounds its floats so minor bumps stay
+# byte-stable, but pin minors so check-artifacts compares like with like.
+# (pyshp only reads the boundary shapefile into a checksummed derived file,
+# so it gets the same minor pin for consistency, not byte-stability.)
+shapely>=2.1,<2.2
+pyproj>=3.7,<3.8
+pyshp>=3.1,<3.2
