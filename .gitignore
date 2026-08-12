@@ -26,6 +26,9 @@ blob-report/
 screenshots/
 *.log
 
+# Scratch space for render and inspection artifacts
+tmp/
+
 # Environment files
 .env
 .env.*
