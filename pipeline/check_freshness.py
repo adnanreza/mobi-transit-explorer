@@ -41,6 +41,7 @@ import duckdb
 
 import common
 import publish
+import equity_catchments
 import geo_publish
 import quality_report
 import train_model
@@ -227,6 +228,31 @@ def main() -> int:
         else:
             print(f"  ok                     docs/data-quality-report.md")
 
+        # ------------------------------------------------------------------ #
+        # 5. docs/data/equity-catchments.json (spec 048 — census + boardings)
+        # ------------------------------------------------------------------ #
+        print("\nRegenerating docs/data/equity-catchments.json …")
+        committed_eq = common.REPO_ROOT / "docs" / "data" / "equity-catchments.json"
+        tmp_eq = tmp_dir / "equity-catchments.json"
+        _orig_eq_out = equity_catchments.OUT
+        equity_catchments.OUT = tmp_eq
+        try:
+            equity_catchments.main()
+        finally:
+            equity_catchments.OUT = _orig_eq_out
+
+        if not committed_eq.exists():
+            print("  MISSING in committed:  docs/data/equity-catchments.json")
+            drifted.append("docs/data/equity-catchments.json")
+        elif not tmp_eq.exists():
+            print("  MISSING in generated:  docs/data/equity-catchments.json")
+            drifted.append("docs/data/equity-catchments.json")
+        elif _normalize_json(committed_eq) != _normalize_json(tmp_eq):
+            print("  DRIFT:                 docs/data/equity-catchments.json")
+            drifted.append("docs/data/equity-catchments.json")
+        else:
+            print("  ok                     docs/data/equity-catchments.json")
+
     if drifted:
         print(
             f"\nFAIL: {len(drifted)} artifact(s) differ from the pipeline output.\n"
@@ -235,6 +261,7 @@ def main() -> int:
             "  python pipeline/train_model.py\n"
             "  python pipeline/geo_publish.py\n"
             "  python pipeline/quality_report.py\n"
+            "  python pipeline/equity_catchments.py\n"
             "Then commit the updated artifacts.",
             file=sys.stderr,
         )
