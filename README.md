@@ -34,7 +34,7 @@ I've lived in Vancouver since 2015 and have never owned a car here. Mobi, walkin
  └─────────────────────────────────────────────────────┘
 ```
 
-- **Pipeline:** Python 3.11 + DuckDB. Transforms are plain SQL (`pipeline/sql/`). Over 9.1M raw rows in, 8.9M trips kept. Every drop and flag is accounted for, with exact current counts in the generated [data-quality report](docs/data-quality-report.md).
+- **Pipeline:** Python 3.11 + DuckDB. Transforms are plain SQL (`pipeline/sql/`). Over 9.2M raw rows in, 9.0M trips kept. Every drop and flag is accounted for, with exact current counts in the generated [data-quality report](docs/data-quality-report.md).
 - **App:** React 19, TypeScript, Vite, Tailwind, Chart.js, MapLibre GL (lazy-loaded). No backend, no API keys, no env vars. The host serves static files.
 - **The hard part, on purpose:** nine and a half years of format drift: 31 column layouts, five timestamp formats, three file containers, and broken Unicode in a Squamish-language station name, each handled by an explicit, tested rule. The trip files' bike-sensor temperature is unreliable (0° sentinels, impossible highs), so weather uses Environment Canada ambient data instead. Unknown drift stops the pipeline; nothing is guessed silently.
 
@@ -76,6 +76,8 @@ Absorbing a new Mobi release is a run, not a rebuild:
 6. This README does not: sweep it for counts that mirror the artifacts (active stations, file counts, trip totals) and update them by hand. `grep -nE '[0-9]{3}' README.md` against `src/data/generated/meta.json` is the whole job.
 
 **Case study, June 2026, the first live month** ([spec 039](docs/features/039-june-2026-data.md)): auto-detected from Mobi's page, zero header drift, one brand-new station (Callister Park – Fan Fest, opened for FIFA) that exercised a new-station edge case the data-contract tests caught, and one latent pipeline bug fixed. Drive link to production in a single run.
+
+July 2026 then ran clean as a routine month, with the only source change a one-line test floor ([spec 049](docs/features/049-july-2026-data.md)).
 
 ## Tests
 

@@ -721,6 +721,13 @@
       "sha256": "dd177e01793f17ed14350cbc11145edf8e80e2e67578bb0a261dfb3dcf6ab9c2",
       "bytes": 23310309,
       "downloaded_at": "2026-07-21T22:15:28+00:00"
+    },
+    "2026-07": {
+      "drive_id": "18qIV_Zzb0hdf7dr3Zajwx6s8y5Brgpbq",
+      "format": "csv",
+      "sha256": "9e40da9b9416ff2307774be91f64e2ea9d8f1c4bc7b286c28cd006ea4cf068f4",
+      "bytes": 25163619,
+      "downloaded_at": "2026-09-11T19:00:45+00:00"
     }
   },
   "reference": {
@@ -887,10 +894,10 @@
         },
         "ytd": {
           "file": "airquality/pm25-ytd.csv",
-          "usable_days": 559,
+          "usable_days": 241,
           "verified": false,
-          "sha256": "070fe7d82215ef2666926ad66f26424960602fbdb13544bdec454f89c92e8451",
-          "fetched_at": "2026-07-29T18:48:50+00:00"
+          "sha256": "cf0c2f935f483ddbeb9731a223192af46a9ddd90f8d4cf2edb94c21a11f39fad",
+          "fetched_at": "2026-09-11T19:01:11+00:00"
         }
       }
     },
