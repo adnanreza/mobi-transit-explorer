@@ -10,8 +10,8 @@ the data files, never the metadata):
   - Burnaby Kensington Park: the regional corroborator. Wildfire smoke is
     regional and elevates both stations at once; truck traffic cannot.
 
-Verified annual files cover 2017-2024; the Year_to_Date file carries
-2025-01-01 to the most recent day (unverified, refreshed daily upstream).
+Verified annual files cover 2017-2025; the Year_to_Date file carries
+2026-01-01 to the most recent day (unverified, refreshed daily upstream; it
 Source files are ~100 MB with every BC station; only the two stations' rows
 are kept, normalized to obs_date,station_name,raw_value,verified and written
 to data-raw/airquality/. The two source schemas differ (annual files carry
@@ -58,7 +58,7 @@ LICENCE = {
 
 # Last year present under AnnualSummary/ (the verified archive). Everything
 # after comes from the unverified year-to-date file and is flagged as such.
-VERIFIED_THROUGH = 2024
+VERIFIED_THROUGH = 2025
 
 # A day needs most of its hours at BOTH stations to yield an honest 24h mean.
 MIN_HOURS_PER_DAY = 18
