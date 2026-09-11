@@ -90,6 +90,17 @@ regenerated into `docs/data-quality-report.md`.
 
 When Mobi publishes a new month: rerun the commands above in order
 (`scrape_manifest` → `download` → `inventory` → `etl` → `weather_fetch` →
-`publish` → `geo_publish` → `quality_report` → `train_model`), commit the
-regenerated artifacts, and push — Cloudflare Pages redeploys from the static
-build.
+`airquality_fetch` → `publish` → `geo_publish` → `quality_report` →
+`train_model`), commit the regenerated artifacts, and push — Cloudflare Pages
+redeploys from the static build.
+
+Run the fetchers one at a time. `download`, `weather_fetch`, and
+`airquality_fetch` each load `manifest.json`, update their own entries, and
+write the whole file back, so two running at once lose one side's checksums
+(it happened on the July 2026 run; `inventory` does not checksum the weather
+reference, so nothing caught it). After the run, `git diff pipeline/manifest.json`
+should show the new month plus one refreshed `ec_weather` year and the
+`bc_pm25` year-to-date entry; verify that before committing. Unmapped
+membership labels do not stop the pipeline — check the "Blank / Unknown"
+row of the quality report against the previous month and add rows to
+`mappings/membership_groups.csv` when it jumps.

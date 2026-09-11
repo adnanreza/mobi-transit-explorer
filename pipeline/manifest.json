@@ -767,61 +767,61 @@
           "file": "weather/ec-888-2017.csv",
           "usable_days": 363,
           "sha256": "f9bca9a6abce621ccebc475e505225bce8f40dbeb8b2ef7cde3c5a7a49128b38",
-          "fetched_at": "2026-07-21T22:20:32+00:00"
+          "fetched_at": "2026-09-11T19:23:57+00:00"
         },
         "2018": {
           "file": "weather/ec-888-2018.csv",
           "usable_days": 360,
           "sha256": "53fd4958349facd4fd21adab48c1884be6b793ca5aa2da1f0afabb77744dc88f",
-          "fetched_at": "2026-07-21T22:20:32+00:00"
+          "fetched_at": "2026-09-11T19:23:57+00:00"
         },
         "2019": {
           "file": "weather/ec-888-2019.csv",
           "usable_days": 359,
           "sha256": "0d20f05bde6cd09f8a70c29ee0d523b407602d7fe05c54b000f29dced3527315",
-          "fetched_at": "2026-07-21T22:20:32+00:00"
+          "fetched_at": "2026-09-11T19:23:58+00:00"
         },
         "2020": {
           "file": "weather/ec-888-2020.csv",
           "usable_days": 249,
           "sha256": "eb80024fe9d9b669e47658b67da30a749631cc5246458cd0a5b825074ef90151",
-          "fetched_at": "2026-07-21T22:20:33+00:00"
+          "fetched_at": "2026-09-11T19:23:58+00:00"
         },
         "2021": {
           "file": "weather/ec-888-2021.csv",
           "usable_days": 345,
           "sha256": "cc699c68fe5fcc1e3216c08f3f9decdead6e33fc7c6e4175607583186f702daa",
-          "fetched_at": "2026-07-21T22:20:33+00:00"
+          "fetched_at": "2026-09-11T19:23:58+00:00"
         },
         "2022": {
           "file": "weather/ec-888-2022.csv",
           "usable_days": 360,
           "sha256": "a340073841ae3df6ee6729d630a74e9740c9eee679e13ba5f7bd0e53109eed65",
-          "fetched_at": "2026-07-21T22:20:33+00:00"
+          "fetched_at": "2026-09-11T19:23:58+00:00"
         },
         "2023": {
           "file": "weather/ec-888-2023.csv",
           "usable_days": 362,
           "sha256": "d12db0836d14aec259ede81b4bc721433c8ef14814dbe8a7a6e06770ad284d19",
-          "fetched_at": "2026-07-21T22:20:33+00:00"
+          "fetched_at": "2026-09-11T19:23:59+00:00"
         },
         "2024": {
           "file": "weather/ec-888-2024.csv",
           "usable_days": 360,
           "sha256": "0885e03693bff20f33ee200cb15ed12630a1824ed6612564afda7c79aa5865f5",
-          "fetched_at": "2026-07-21T22:20:34+00:00"
+          "fetched_at": "2026-09-11T19:23:59+00:00"
         },
         "2025": {
           "file": "weather/ec-888-2025.csv",
           "usable_days": 351,
           "sha256": "e513e811a5765873d3e03b3606306c92a31b13c5ce150305bc3cdf551ad4c668",
-          "fetched_at": "2026-07-21T22:20:34+00:00"
+          "fetched_at": "2026-09-11T19:23:59+00:00"
         },
         "2026": {
           "file": "weather/ec-888-2026.csv",
-          "usable_days": 201,
-          "sha256": "6dd072fd53d9c9e891db514c9c10f13f34780ef1553ceedf0d1b32716d118f5c",
-          "fetched_at": "2026-07-21T22:20:34+00:00"
+          "usable_days": 253,
+          "sha256": "8d639f22c19a8f5cad4ec9c63c9b1f1ceefc82df354a54a84101e858145fdbbf",
+          "fetched_at": "2026-09-11T19:23:59+00:00"
         }
       }
     },
@@ -897,7 +897,14 @@
           "usable_days": 241,
           "verified": false,
           "sha256": "cf0c2f935f483ddbeb9731a223192af46a9ddd90f8d4cf2edb94c21a11f39fad",
-          "fetched_at": "2026-09-11T19:01:11+00:00"
+          "fetched_at": "2026-09-11T19:24:42+00:00"
+        },
+        "2025": {
+          "file": "airquality/pm25-2025.csv",
+          "usable_days": 362,
+          "verified": true,
+          "sha256": "4c5445d27c09bbb240997a7936f5369ca1bf02bedf8b68a421dccb210369fd80",
+          "fetched_at": "2026-09-11T19:24:36+00:00"
         }
       }
     },

@@ -77,7 +77,7 @@ Absorbing a new Mobi release is a run, not a rebuild:
 
 **Case study, June 2026, the first live month** ([spec 039](docs/features/039-june-2026-data.md)): auto-detected from Mobi's page, zero header drift, one brand-new station (Callister Park – Fan Fest, opened for FIFA) that exercised a new-station edge case the data-contract tests caught, and one latent pipeline bug fixed. Drive link to production in a single run.
 
-July 2026 then ran clean as a routine month, with the only source change a one-line test floor ([spec 049](docs/features/049-july-2026-data.md)).
+July 2026 ran as a routine month, and the pre-merge review of the diff caught two things the gates cannot see, a silent PM2.5 source-year rollover and seven unmapped FIFA-season passes, both fixed before shipping ([spec 049](docs/features/049-july-2026-data.md)).
 
 ## Tests
 
