@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { airquality, asOfLabel, crashContext, sourceSpanYearsTitle } from "@/data";
+import { scrollToHashOnLoad } from "@/lib/scroll-to-hash";
 import { setTheme, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +57,9 @@ export function AppShell({ children, navItems, className }: AppShellProps) {
 
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
+
+  // A link from another site to /#map should land on the map, not the top.
+  useEffect(() => scrollToHashOnLoad(), []);
 
   // Scrollspy: the active nav link follows reading position. This is state
   // tracking, not motion, so it is not gated on prefers-reduced-motion.

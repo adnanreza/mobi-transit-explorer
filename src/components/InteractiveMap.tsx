@@ -505,7 +505,11 @@ export default function InteractiveMap({
                   aria-hidden="true"
                   className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-foreground"
                 />
-                Dark dot: SkyTrain / Canada Line station
+                {/* The swatch is bg-foreground, so it is light in dark mode. */}
+                <span>
+                  <span className="dark:hidden">Dark dot</span>
+                  <span className="hidden dark:inline">Light dot</span>: SkyTrain / Canada Line station
+                </span>
               </p>
               {selectedStationId ? (
                 <p className="text-[10px] leading-relaxed text-muted-foreground">
