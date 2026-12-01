@@ -9,7 +9,7 @@ I've lived in Vancouver since 2015 and have never owned a car here. Mobi, walkin
 ## What it shows
 
 - **Nine years of change**: growth from 547k annual trips to a 1.23M peak in 2023 (1.1M in 2025), the seasonal wave, the 2020 dip and recovery, e-bikes reaching a third of trips in three years, and how temperature moves ridership.
-- **A zoomable map of the real network**: 261 GBFS-geocoded active stations on a MapLibre basemap, sized by any year's volume (2017 shows the original downtown-only network), scored by transit connection, with shareable URL state.
+- **A zoomable map of the real network**: 262 GBFS-geocoded active stations on a MapLibre basemap, sized by any year's volume (2017 shows the original downtown-only network), scored by transit connection, with shareable URL state.
 - **Operational findings that cite their evidence**: dock-capacity pressure, e-bike gaps, and underperforming transit connectors, each derived from an explicit rule.
 
 ## How it's built
@@ -32,7 +32,7 @@ I've lived in Vancouver since 2015 and have never owned a car here. Mobi, walkin
  └─────────────────────────────────────────────────────┘
 ```
 
-- **Pipeline:** Python 3.11 + DuckDB. Transforms are plain SQL (`pipeline/sql/`). Over 9.2M raw rows in, 9.0M trips kept. Every drop and flag is accounted for, with exact current counts in the generated [data-quality report](docs/data-quality-report.md).
+- **Pipeline:** Python 3.11 + DuckDB. Transforms are plain SQL (`pipeline/sql/`). Over 9.6M raw rows in, 9.4M trips kept. Every drop and flag is accounted for, with exact current counts in the generated [data-quality report](docs/data-quality-report.md).
 - **App:** React 19, TypeScript, Vite, Tailwind, Chart.js, MapLibre GL (lazy-loaded). No backend, no API keys, no env vars. The host serves static files.
 - **The hard part, on purpose:** nine and a half years of format drift: 31 column layouts, five timestamp formats, three file containers, and broken Unicode in a Squamish-language station name, each handled by an explicit, tested rule. The trip files' bike-sensor temperature is unreliable (0° sentinels, impossible highs), so weather uses Environment Canada ambient data instead. Unknown drift stops the pipeline; nothing is guessed silently.
 
@@ -77,6 +77,8 @@ Absorbing a new Mobi release is a run, not a rebuild:
 
 July 2026 ran as a routine month, and the pre-merge review of the diff caught two things the gates cannot see, a silent PM2.5 source-year rollover and seven unmapped FIFA-season passes, both fixed before shipping ([spec 049](docs/features/049-july-2026-data.md)).
 
+August to October 2026 landed together; the freshness gate caught the monthly GBFS refresh re-dating the equity study's dock list, which is now a frozen, checksummed file of its own ([spec 050](docs/features/050-aug-oct-2026-data.md)).
+
 ## Tests
 
 ```bash
@@ -110,7 +112,7 @@ Cloudflare Pages serving `dist/` at [mobi-transit-explorer.adnanreza.com](https:
 
 ## License and credits
 
-**Code** is MIT-licensed (see `LICENSE`). **The MIT license does not extend to data**: the generated files under `src/data/generated/` and `docs/data-quality-report.md` are analysis outputs derived from Vancouver Bike Share Inc. (Mobi) system data, published here solely as source material for this independent, non-commercial analysis under the [Mobi Data License Agreement](https://www.mobibikes.ca/en/system-data); they may not be redistributed for commercial purposes or treated as MIT-licensed. Raw trip data is never committed. The files under `docs/data/` are adapted from Statistics Canada and TransLink open data and carry those licences (below), not MIT.
+**Code** is MIT-licensed (see `LICENSE`). **The MIT license does not extend to data**: the generated files under `src/data/generated/` and `docs/data-quality-report.md` are analysis outputs derived from Vancouver Bike Share Inc. (Mobi) system data, published here solely as source material for this independent, non-commercial analysis under the [Mobi Data License Agreement](https://www.mobibikes.ca/en/system-data); they may not be redistributed for commercial purposes or treated as MIT-licensed. Raw trip data is never committed. The files under `docs/data/` are adapted from Statistics Canada and TransLink open data and carry those licences (below), not MIT, except `docs/data/equity-dock-snapshot.json`, an unmodified copy of Mobi's GBFS `station_information` feed, which its publisher offers under the [Open Database License 1.0](https://spdx.org/licenses/ODbL-1.0.html).
 
 On acquisition: `pipeline/download.py` mirrors the same publicly linked trip files that appear on VBS's system-data page: the same files a person clicks to download manually. Manually downloading files into `data-raw/` is an equally supported path (the checksum manifest verifies either). Questions about the agreement go to info@mobibikes.ca.
 

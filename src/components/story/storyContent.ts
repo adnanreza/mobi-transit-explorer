@@ -195,6 +195,17 @@ export function smokeChapter(aq: AirQualityArtifact = airquality): Chapter {
     evt2020 && evt2020.avgDropPct !== null && evt2020.avgDropPct >= 5
       ? `The exception is sustained severe smoke: September 2020's ${evt2020.days} smoke days ran ${evt2020.avgDropPct}% below. `
       : "";
+  // Days after the last verified year come from the province's year-to-date
+  // file, which it can still revise. Say so next to the count they inflate:
+  // a reading just over the threshold can drop back under it (spec 050).
+  const verifiedYear = Number(aq.verifiedThrough.slice(0, 4));
+  const provisional = aq.events.filter((e) => e.year > verifiedYear);
+  const provisionalDays = provisional.reduce((sum, e) => sum + e.days, 0);
+  const provisionalSentence =
+    provisionalDays > 0
+      ? `${provisionalDays} of them, in ${provisional.map((e) => e.year).join(" and ")}, ` +
+        `${provisionalDays === 1 ? "rests" : "rest"} on readings the province has not yet verified. `
+      : "";
   return {
     id: "smoke",
     headline,
@@ -202,6 +213,7 @@ export function smokeChapter(aq: AirQualityArtifact = airquality): Chapter {
       `Since ${firstYear}, ${aq.smokeDayCount} days have met the smoke rule: a 24-hour ` +
       `PM2.5 mean above ${aq.smokeThresholdUgM3} ug/m3 at both ${aq.primaryStation} and ` +
       `${aq.corroboratingStation}, so regional smoke counts and local traffic cannot. ` +
+      provisionalSentence +
       "Each smoke day is measured against the clear days of its own month and " +
       "year. Day for day, typical smoke barely moves riding: the median smoke " +
       `day ran ${phrase(aq.medianSmokeDayDropPct)} its month's clear days, the ` +

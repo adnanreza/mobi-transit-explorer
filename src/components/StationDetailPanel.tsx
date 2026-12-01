@@ -133,7 +133,11 @@ function CrashContext({ stationId }: { stationId: string }) {
         traffic, underlying risk, or a mixture, and nothing here separates
         them, so counts are not comparable between docks
         {crashContext.city.medianStationCrashes !== null &&
-          ` (the typical dock reports ${crashContext.city.medianStationCrashes})`}
+          // A median over an even number of docks can land on a half
+          // (16.5); nobody reports half a crash, so print it rounded.
+          ` (the typical dock reports ${
+            Number.isInteger(crashContext.city.medianStationCrashes) ? "" : "about "
+          }${Math.round(crashContext.city.medianStationCrashes)})`}
         .
       </p>
     </div>

@@ -8,6 +8,7 @@ outcomes are asserted from the artifact's method.invariants block.
 
 import csv
 import json
+from pathlib import Path
 
 import pytest
 
@@ -203,8 +204,13 @@ def test_method_metadata_pins_the_registered_choices(artifact):
     assert method["radiiM"] == [800, 400]
     assert method["quadSegs"] == 64
     assert method["coordinateSource"].startswith("BC Reg 265/2023")
-    assert method["dockSnapshot"] == "2026-07-21"
-    assert method["dockCount"] == 261
+    # Spec 050 re-dated the study once, deliberately, to the frozen dock list
+    # (the 2026-07-21 / 261-dock file was overwritten and has no backup).
+    # Moving these pins again means replacing docs/data/equity-dock-snapshot.json
+    # and its manifest checksum on purpose.
+    assert method["dockSnapshot"] == "2026-12-01"
+    assert method["dockCount"] == 262
+    assert method["dockSource"].startswith("docs/data/equity-dock-snapshot.json")
 
 
 def test_tier2_recomputes_from_station_rows(artifact):
@@ -277,3 +283,93 @@ def test_manifest_records_all_five_sources():
     profile = reference["statcan_census_profile_2021_bc"]
     assert profile["derived_file"] == "docs/data/census-extract-5915.csv"
     assert profile["derived_sha256"] == common.sha256_file(EXTRACT)
+
+
+# --------------------------------------------------------------------------- #
+# Spec 050: the study reads its own frozen dock list, never the live feed.
+# --------------------------------------------------------------------------- #
+
+DOCK_SNAPSHOT = common.REPO_ROOT / "docs" / "data" / "equity-dock-snapshot.json"
+
+
+def test_equity_reads_docks_only_from_the_frozen_snapshot():
+    """A routine month must not move the study. download.py rewrites
+    data-raw/gbfs/station_information.json and reference.gbfs_station_information
+    on every full run, so neither may appear anywhere in equity_catchments.py."""
+    import ast
+
+    import equity_catchments
+
+    assert equity_catchments.DOCK_SNAPSHOT == DOCK_SNAPSHOT
+    assert common.DATA_RAW not in DOCK_SNAPSHOT.parents
+
+    dock_inputs = [i for i in equity_catchments.INPUTS if i[2] == DOCK_SNAPSHOT]
+    assert [(key, field) for key, field, *_ in dock_inputs] == [
+        ("equity_dock_snapshot", "derived_sha256")
+    ]
+    for _key, _field, path, _remedy in equity_catchments.INPUTS:
+        assert common.GBFS_DIR not in path.parents, path
+
+    tree = ast.parse(Path(equity_catchments.__file__).read_text(encoding="utf-8"))
+    attributes = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    strings = {
+        n.value for n in ast.walk(tree)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    }
+    assert "GBFS_DIR" not in attributes | names
+    assert "REFERENCE_SOURCES" not in attributes | names
+    assert "gbfs_station_information" not in strings
+    # The live file can also be reached by spelling its path out
+    # (common.DATA_RAW / "gbfs" / "station_information.json"); the review of
+    # spec 050 made exactly that change and every test above still passed.
+    assert "DATA_RAW" not in attributes | names
+    assert not {"gbfs", "station_information.json"} & strings
+    # download.py writes exactly the REFERENCE_SOURCES keys; the frozen key
+    # must never join them or the monthly run would overwrite it.
+    assert "equity_dock_snapshot" not in common.REFERENCE_SOURCES
+
+
+def test_frozen_dock_snapshot_matches_its_manifest_checksum():
+    entry = common.load_manifest()["reference"]["equity_dock_snapshot"]
+    assert entry["derived_file"] == "docs/data/equity-dock-snapshot.json"
+    assert entry["derived_sha256"] == common.sha256_file(DOCK_SNAPSHOT)
+    assert entry["bytes"] == DOCK_SNAPSHOT.stat().st_size
+    # The fields a person types when re-dating the study must describe the
+    # file that is actually there.
+    from datetime import datetime, timezone
+
+    feed = json.loads(DOCK_SNAPSHOT.read_text(encoding="utf-8"))
+    stamp = datetime.fromtimestamp(feed["last_updated"], tz=timezone.utc)
+    assert entry["docks"] == len(feed["data"]["stations"])
+    assert datetime.fromisoformat(entry["feed_last_updated"]) == stamp
+    # A verbatim copy of someone else's database is committed here, so its
+    # licence travels with it (the feed's system_information declares ODbL-1.0).
+    assert entry["licence"]["name"] == "Open Database License 1.0"
+
+
+def test_artifact_dock_fields_come_from_the_frozen_snapshot(artifact):
+    from datetime import datetime, timezone
+
+    feed = json.loads(DOCK_SNAPSHOT.read_text(encoding="utf-8"))
+    stamp = datetime.fromtimestamp(feed["last_updated"], tz=timezone.utc)
+    assert artifact["method"]["dockSnapshot"] == stamp.date().isoformat()
+    assert artifact["method"]["dockFeedLastUpdated"] == stamp.isoformat(timespec="seconds")
+    assert artifact["method"]["dockCount"] == len(feed["data"]["stations"])
+
+
+def test_download_reference_leaves_the_frozen_key_alone(tmp_path, monkeypatch):
+    """The monthly GBFS refresh rewrites its own keys and nothing else."""
+    import download
+
+    def fake_fetch(url, dest):
+        dest.write_text('{"data": {"stations": []}, "last_updated": 0}', encoding="utf-8")
+        return "unknown"
+
+    monkeypatch.setattr(common, "DATA_RAW", tmp_path)
+    monkeypatch.setattr(download, "fetch_to_file", fake_fetch)
+    frozen = {"derived_file": "docs/data/equity-dock-snapshot.json", "derived_sha256": "abc"}
+    manifest = {"reference": {"equity_dock_snapshot": dict(frozen)}}
+    assert download.download_reference(manifest) == []
+    assert manifest["reference"]["equity_dock_snapshot"] == frozen
+    assert "gbfs_station_information" in manifest["reference"]

@@ -728,36 +728,57 @@
       "sha256": "9e40da9b9416ff2307774be91f64e2ea9d8f1c4bc7b286c28cd006ea4cf068f4",
       "bytes": 25163619,
       "downloaded_at": "2026-09-11T19:00:45+00:00"
+    },
+    "2026-08": {
+      "drive_id": "1RJBjRoAg7piiCbmgkVrkcnh5VSnTbYF-",
+      "format": "csv",
+      "sha256": "3ec8d480380bffc25453bad40723deb35f2af477ec23f289e3d850ba2a77f11e",
+      "bytes": 25688012,
+      "downloaded_at": "2026-12-01T02:23:38+00:00"
+    },
+    "2026-09": {
+      "drive_id": "1PKDvo2iBkhw6XdyfKbylLP10IJ43K9aA",
+      "format": "csv",
+      "sha256": "5d1cdc24427246871800ca3b87e4c25154d8ed251fcff08e4c07974653b2e309",
+      "bytes": 18544623,
+      "downloaded_at": "2026-12-01T02:23:40+00:00"
+    },
+    "2026-10": {
+      "drive_id": "1BgQo4k-tG57E1lPEGKI1LoMspRmbp_cu",
+      "format": "csv",
+      "sha256": "0c0b153613f5f0ac6f1056463c4d48b52b7eb056ce63ea53856549e105574cc7",
+      "bytes": 15429426,
+      "downloaded_at": "2026-12-01T02:23:43+00:00"
     }
   },
   "reference": {
     "gbfs_station_information": {
       "url": "https://gbfs.kappa.fifteen.eu/gbfs/2.2/mobi/en/station_information.json",
       "file": "gbfs/station_information.json",
-      "sha256": "9f4831ab9ecc8f6931c36d26af1735ddf4bde9ae1d4a5f8b237364366f152b21",
-      "bytes": 88847,
-      "fetched_at": "2026-07-21T22:15:29+00:00"
+      "sha256": "2f8ae266c80d320780f440f99be53758121f9aa7ea8b4f919c1920b57a879295",
+      "bytes": 89139,
+      "fetched_at": "2026-12-01T02:23:44+00:00"
     },
     "cov_rapid_transit_stations": {
       "url": "https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/rapid-transit-stations/exports/geojson",
       "file": "geo/rapid-transit-stations.geojson",
       "sha256": "faf8d1a5dc7a5b899f94c75789cf2bd80dcfe65364ddd1a45eb91d7c65d83e5e",
       "bytes": 5385,
-      "fetched_at": "2026-07-21T22:15:30+00:00"
+      "fetched_at": "2026-12-01T02:23:44+00:00"
     },
     "cov_shoreline": {
       "url": "https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/shoreline-2002/exports/geojson",
       "file": "geo/shoreline-2002.geojson",
       "sha256": "9f6888ec0395654bdf6b41a367af0de859e50b28b51b8aa520709ca3f1abc1e5",
       "bytes": 1179841,
-      "fetched_at": "2026-07-21T22:15:30+00:00"
+      "fetched_at": "2026-12-01T02:23:45+00:00"
     },
     "cov_local_areas": {
       "url": "https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/local-area-boundary/exports/geojson",
       "file": "geo/local-area-boundary.geojson",
       "sha256": "c04f12db7b0b53ddad444753e78884b4757564a1bc6672f24745ec3642789fba",
       "bytes": 52441,
-      "fetched_at": "2026-07-21T22:15:31+00:00"
+      "fetched_at": "2026-12-01T02:23:45+00:00"
     },
     "ec_weather": {
       "station_id": 888,
@@ -767,61 +788,61 @@
           "file": "weather/ec-888-2017.csv",
           "usable_days": 363,
           "sha256": "f9bca9a6abce621ccebc475e505225bce8f40dbeb8b2ef7cde3c5a7a49128b38",
-          "fetched_at": "2026-09-11T19:23:57+00:00"
+          "fetched_at": "2026-12-01T02:26:18+00:00"
         },
         "2018": {
           "file": "weather/ec-888-2018.csv",
           "usable_days": 360,
           "sha256": "53fd4958349facd4fd21adab48c1884be6b793ca5aa2da1f0afabb77744dc88f",
-          "fetched_at": "2026-09-11T19:23:57+00:00"
+          "fetched_at": "2026-12-01T02:26:18+00:00"
         },
         "2019": {
           "file": "weather/ec-888-2019.csv",
           "usable_days": 359,
           "sha256": "0d20f05bde6cd09f8a70c29ee0d523b407602d7fe05c54b000f29dced3527315",
-          "fetched_at": "2026-09-11T19:23:58+00:00"
+          "fetched_at": "2026-12-01T02:26:18+00:00"
         },
         "2020": {
           "file": "weather/ec-888-2020.csv",
           "usable_days": 249,
           "sha256": "eb80024fe9d9b669e47658b67da30a749631cc5246458cd0a5b825074ef90151",
-          "fetched_at": "2026-09-11T19:23:58+00:00"
+          "fetched_at": "2026-12-01T02:26:19+00:00"
         },
         "2021": {
           "file": "weather/ec-888-2021.csv",
           "usable_days": 345,
           "sha256": "cc699c68fe5fcc1e3216c08f3f9decdead6e33fc7c6e4175607583186f702daa",
-          "fetched_at": "2026-09-11T19:23:58+00:00"
+          "fetched_at": "2026-12-01T02:26:19+00:00"
         },
         "2022": {
           "file": "weather/ec-888-2022.csv",
           "usable_days": 360,
           "sha256": "a340073841ae3df6ee6729d630a74e9740c9eee679e13ba5f7bd0e53109eed65",
-          "fetched_at": "2026-09-11T19:23:58+00:00"
+          "fetched_at": "2026-12-01T02:26:19+00:00"
         },
         "2023": {
           "file": "weather/ec-888-2023.csv",
           "usable_days": 362,
           "sha256": "d12db0836d14aec259ede81b4bc721433c8ef14814dbe8a7a6e06770ad284d19",
-          "fetched_at": "2026-09-11T19:23:59+00:00"
+          "fetched_at": "2026-12-01T02:26:19+00:00"
         },
         "2024": {
           "file": "weather/ec-888-2024.csv",
           "usable_days": 360,
           "sha256": "0885e03693bff20f33ee200cb15ed12630a1824ed6612564afda7c79aa5865f5",
-          "fetched_at": "2026-09-11T19:23:59+00:00"
+          "fetched_at": "2026-12-01T02:26:20+00:00"
         },
         "2025": {
           "file": "weather/ec-888-2025.csv",
           "usable_days": 351,
           "sha256": "e513e811a5765873d3e03b3606306c92a31b13c5ce150305bc3cdf551ad4c668",
-          "fetched_at": "2026-09-11T19:23:59+00:00"
+          "fetched_at": "2026-12-01T02:26:20+00:00"
         },
         "2026": {
           "file": "weather/ec-888-2026.csv",
-          "usable_days": 253,
-          "sha256": "8d639f22c19a8f5cad4ec9c63c9b1f1ceefc82df354a54a84101e858145fdbbf",
-          "fetched_at": "2026-09-11T19:23:59+00:00"
+          "usable_days": 332,
+          "sha256": "18950de5ea832e1c27db5ba0765d606c03ae298a7232ead85e94cfd722ae0891",
+          "fetched_at": "2026-12-01T02:26:20+00:00"
         }
       }
     },
@@ -894,10 +915,10 @@
         },
         "ytd": {
           "file": "airquality/pm25-ytd.csv",
-          "usable_days": 241,
+          "usable_days": 322,
           "verified": false,
-          "sha256": "cf0c2f935f483ddbeb9731a223192af46a9ddd90f8d4cf2edb94c21a11f39fad",
-          "fetched_at": "2026-09-11T19:24:42+00:00"
+          "sha256": "28daf19e8328f8e975cdae28349e762155504a43c3d2553f20bb2e2fcfc70c44",
+          "fetched_at": "2026-12-01T02:26:42+00:00"
         },
         "2025": {
           "file": "airquality/pm25-2025.csv",
@@ -1020,6 +1041,23 @@
       "fetched_at": "2026-08-12T05:40:50+00:00",
       "derived_file": "geo/bcreg-265-2023-stations.json",
       "derived_sha256": "33d710b68fe66b9462cb1bfffc3c1a5856c539f24eb5a59362d9e0ea04771954"
+    },
+    "equity_dock_snapshot": {
+      "url": "https://gbfs.kappa.fifteen.eu/gbfs/2.2/mobi/en/station_information.json",
+      "copied_from": "gbfs/station_information.json",
+      "fetched_at": "2026-12-01T02:23:44+00:00",
+      "feed_last_updated": "2026-12-01T02:23:41+00:00",
+      "docks": 262,
+      "derived_file": "docs/data/equity-dock-snapshot.json",
+      "derived_sha256": "2f8ae266c80d320780f440f99be53758121f9aa7ea8b4f919c1920b57a879295",
+      "bytes": 89139,
+      "frozen_at": "2026-12-01T03:22:50+00:00",
+      "purpose": "frozen dock list for the spec 048 equity study (spec 050); equity_catchments.py reads only this file and no fetcher writes this key",
+      "licence": {
+        "name": "Open Database License 1.0",
+        "url": "https://spdx.org/licenses/ODbL-1.0.html",
+        "attribution": "Dock locations from the Mobi by Rogers GBFS feed (Vancouver Bike Share), made available under the Open Database License 1.0."
+      }
     }
   }
 }
