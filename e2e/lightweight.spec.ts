@@ -213,3 +213,48 @@ test("printing shows every section, including ones never scrolled to", async ({ 
   );
   expect(hidden).toBe(0);
 });
+
+// Spec 055. While a deploy spreads, the host could answer a request for a
+// section's file with the home page, and the browser kept that answer.
+test("a section file answered with the home page is refetched and the section recovers", async ({ page }) => {
+  let bad = 0;
+  await page.route("**/assets/FlowsSection-*.js", async (route) => {
+    // The first answer is what the host sent mid-deploy: HTML, status 200.
+    if (bad === 0 && route.request().resourceType() === "script") {
+      bad += 1;
+      await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>home</title>" });
+      return;
+    }
+    await route.continue();
+  });
+  let loads = 0;
+  page.on("load", () => {
+    loads += 1;
+  });
+  await page.goto("/");
+  await expect(page.getByText("Filling up on weekday mornings")).toBeVisible({ timeout: 20_000 });
+  expect(bad).toBe(1);
+  expect(loads).toBe(2); // the first load, then exactly one reload
+  await expect(page.getByText("Could not load the flows section.")).toHaveCount(0);
+});
+
+test("a section file that is really gone reloads the page once, then says so", async ({ page }) => {
+  await page.route("**/assets/FlowsSection-*.js", async (route) => {
+    if (route.request().resourceType() === "script") {
+      await route.fulfill({ status: 404, contentType: "text/html; charset=utf-8", body: "not found" });
+      return;
+    }
+    await route.fulfill({ status: 404, body: "not found" });
+  });
+  let loads = 0;
+  page.on("load", () => {
+    loads += 1;
+  });
+  await page.goto("/");
+  await expect(page.getByText("Could not load the flows section.")).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(2500);
+  expect(loads).toBe(2); // no loop
+  // the rest of the page is still there
+  await expect(page.locator("#overview")).toBeVisible();
+  await expect(page.locator("main [role='img']:has(svg)").first()).toBeVisible();
+});

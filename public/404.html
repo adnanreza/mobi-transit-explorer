@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Page not found · Mobi Transit Explorer</title>
+    <style>
+      /* This file exists for a second reason besides lost visitors: with it
+         in place the host answers a missing file with a real 404. Without it
+         the host answers any unknown address, including a script file that a
+         deploy has not delivered yet, with the home page (spec 055). */
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f7f9fb;
+        color: #090e11;
+        font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+      }
+      main { max-width: 28rem; padding: 2rem; }
+      h1 { margin: 0 0 0.5rem; font-size: 1.5rem; font-weight: 500; letter-spacing: -0.01em; }
+      p { margin: 0 0 1rem; color: #636a6f; }
+      a { color: #196ea9; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0b0b0b; color: #ededed; }
+        p { color: #959595; }
+        a { color: #5fa5de; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>There is no page at this address.</h1>
+      <p>Mobi Transit Explorer is a single page.</p>
+      <p><a href="/">Go to Mobi Transit Explorer</a></p>
+    </main>
+  </body>
+</html>
