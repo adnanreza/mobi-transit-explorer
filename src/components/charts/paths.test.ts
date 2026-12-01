@@ -43,6 +43,13 @@ describe("chart paths", () => {
     expect(d.endsWith("L100,100Z")).toBe(true);
   });
 
+  it("draws a lone point as a dot, not as nothing", () => {
+    // A move with nowhere to go paints nothing. A zero-length segment under a
+    // round line cap paints a dot, so a one-month series is still visible.
+    expect(linePath([[50, 20]])).toBe("M50,20L50,20");
+    expect(linePath([[0, 10], null, [50, 20], null, [100, 30]])).toContain("M50,20L50,20");
+  });
+
   it("gives a lone point no area and an empty series no path", () => {
     expect(areaPath([[50, 20]])).toBe("");
     expect(linePath([])).toBe("");

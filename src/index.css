@@ -131,6 +131,16 @@
       opacity: 1;
     }
   }
+
+  /* Paper has no scroll to bring a section in, and no time for a fade. */
+  @media print {
+    .reveal {
+      transition: none;
+    }
+    .reveal[data-reveal="pending"] {
+      opacity: 1;
+    }
+  }
 }
 
 /* MapLibre chrome, tuned to the design system */

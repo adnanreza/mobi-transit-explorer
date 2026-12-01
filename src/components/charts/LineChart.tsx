@@ -38,6 +38,11 @@ type LineChartProps = {
   /** Fix the top of the axis; otherwise it is the first round value above the data. */
   yMax?: number;
   maxXTicks?: number;
+  /** Label exactly these points on the x axis, in place of an even stride
+   *  (every January of a monthly series, say). */
+  xTicks?: readonly number[];
+  /** Shortens an x label on the axis; the tooltip keeps the full label. */
+  tickLabel?: (label: string) => string;
   legend?: boolean;
 };
 
@@ -77,6 +82,8 @@ export function LineChart({
   yTitle,
   yMax,
   maxXTicks = 10,
+  xTicks,
+  tickLabel,
   legend = false,
 }: LineChartProps) {
   const count = labels.length;
@@ -93,7 +100,9 @@ export function LineChart({
     return {
       points,
       yAxis: ticks.filter((t) => t <= top).map((t) => ({ at: valueY(t, top), label: formatValue(t) })),
-      xAxis: tickIndexes(count, maxXTicks).map((i) => ({ at: pointX(i, count), label: labels[i] })),
+      xAxis: (xTicks ?? tickIndexes(count, maxXTicks))
+        .filter((i) => i >= 0 && i < count)
+        .map((i) => ({ at: pointX(i, count), label: tickLabel ? tickLabel(labels[i]) : labels[i] })),
       drawn: series.map(
         (s, i): Drawn => ({
           key: i,
@@ -104,7 +113,7 @@ export function LineChart({
         }),
       ),
     };
-  }, [labels, series, count, yMax, maxXTicks, formatValue]);
+  }, [labels, series, count, yMax, maxXTicks, xTicks, tickLabel, formatValue]);
 
   const { index, plotRef, handlers } = useHoverIndex(count, "point");
 
@@ -118,6 +127,7 @@ export function LineChart({
     <ChartFrame
       yTicks={geometry.yAxis}
       xTicks={geometry.xAxis}
+      xAnchor="spread"
       yTitle={yTitle}
       legend={legend ? named.map((s) => ({ label: s.label ?? "", tone: s.tone })) : undefined}
     >

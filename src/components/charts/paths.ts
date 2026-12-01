@@ -25,6 +25,9 @@ function endTangent(p0: Point, p1: Point, t: number): number {
 
 /** The curve through one unbroken run of points, without its leading move. */
 function curveThrough(run: Point[]): string {
+  // One point on its own: a zero-length segment, which a round line cap
+  // draws as a dot. A bare move would draw nothing at all.
+  if (run.length === 1) return `L${fmt(run[0][0])},${fmt(run[0][1])}`;
   if (run.length < 2) return "";
   if (run.length === 2) return `L${fmt(run[1][0])},${fmt(run[1][1])}`;
   const t: number[] = new Array(run.length).fill(0);

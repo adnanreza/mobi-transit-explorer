@@ -51,6 +51,27 @@ describe("Reveal", () => {
     expect(section).toHaveAttribute("data-reveal", "shown");
   });
 
+  it("reveals when the arrival is not the first entry in the callback", () => {
+    // An observer can deliver "off, then on" together. Reading only the first
+    // entry would leave the section invisible while it is on screen.
+    let fire: (entries: Partial<IntersectionObserverEntry>[]) => void = () => {};
+    globalThis.IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        fire = (entries) => callback(entries as IntersectionObserverEntry[], this as unknown as IntersectionObserver);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+    placeAt(5000);
+    render(<Reveal>batched</Reveal>);
+    act(() => fire([{ isIntersecting: false }, { isIntersecting: true }]));
+    expect(screen.getByText("batched")).toHaveAttribute("data-reveal", "shown");
+  });
+
   it("never hides anything for a reader who asked for reduced motion", () => {
     vi.spyOn(window, "matchMedia").mockImplementation(
       (query: string) => ({ matches: query.includes("reduce"), media: query }) as MediaQueryList,

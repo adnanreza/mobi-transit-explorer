@@ -1,4 +1,5 @@
 import { lazy, type ReactNode } from "react";
+import { ChartBoundary } from "@/components/charts/ChartBoundary";
 import { LineChart, type LineSeries } from "@/components/charts/LineChart";
 import { Deferred } from "@/components/Deferred";
 import { Ghost } from "@/components/Skeletons";
@@ -87,7 +88,7 @@ export function ChartBlock({
     <figure className="min-w-0">
       <h3 className="eyebrow">{title}</h3>
       <div className="mt-4 h-64 min-w-0" role="img" aria-label={caption}>
-        {children}
+        <ChartBoundary>{children}</ChartBoundary>
       </div>
       <figcaption className="mt-4 max-w-xl text-sm leading-6 text-muted-foreground">
         {caption}

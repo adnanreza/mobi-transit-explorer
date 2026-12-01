@@ -30,7 +30,19 @@ const percent = (value: number) => `${value}%`;
 // generated data, and stable references let each chart keep its geometry
 // between renders.
 
+// A monthly axis is labelled once a year, at January, with the year alone.
+// "2017-01 2018-01 2019-01" ran into itself on a phone, and an even stride
+// drifts off January as soon as the record is not a whole number of years.
+const yearOf = (month: string) => month.slice(0, 4);
+function januaries(months: readonly string[], max = 10): number[] | undefined {
+  const starts = months.flatMap((month, i) => (month.endsWith("-01") ? [i] : []));
+  if (starts.length === 0) return undefined;
+  const stride = Math.ceil(starts.length / max);
+  return starts.filter((_, i) => i % stride === 0);
+}
+
 const monthLabels = monthly.map((m) => m.month);
+const monthTicks = januaries(monthLabels);
 const monthlyTrips = monthly.map((m) => m.trips);
 
 const growthSeries: LineSeries[] = [{ values: monthlyTrips, tone: "blue", fill: true }];
@@ -55,6 +67,7 @@ const pandemicSeries: LineSeries[] = [
 
 const ebikeMonths = monthly.filter((m) => m.ebikeTrips !== null && m.ebikeTrips > 0);
 const ebikeLabels = ebikeMonths.map((m) => m.month);
+const ebikeTicks = januaries(ebikeLabels);
 const ebikeSeries: LineSeries[] = [
   {
     values: ebikeMonths.map((m) => Math.round((1000 * (m.ebikeTrips ?? 0)) / m.trips) / 10),
@@ -110,10 +123,12 @@ const content: Record<LightChapterId, Chapter> = {
 };
 
 const charts: Record<LightChapterId, ReactNode> = {
-  growth: <LineChart labels={monthLabels} series={growthSeries} />,
+  growth: <LineChart labels={monthLabels} series={growthSeries} xTicks={monthTicks} tickLabel={yearOf} />,
   seasons: <LineChart labels={MONTH_LABELS} series={seasonsSeries} maxXTicks={12} />,
-  pandemic: <LineChart labels={monthLabels} series={pandemicSeries} />,
-  ebikes: <LineChart labels={ebikeLabels} series={ebikeSeries} formatValue={percent} />,
+  pandemic: <LineChart labels={monthLabels} series={pandemicSeries} xTicks={monthTicks} tickLabel={yearOf} />,
+  ebikes: (
+    <LineChart labels={ebikeLabels} series={ebikeSeries} formatValue={percent} xTicks={ebikeTicks} tickLabel={yearOf} />
+  ),
   weather: (
     <BarChart labels={weatherLabels} values={weatherValues} tones={weatherTones} yTitle="trips per day" maxXTicks={20} />
   ),
@@ -128,7 +143,7 @@ export function StorySection() {
     <div className="space-y-28 sm:space-y-36">
       {chapterIds.map((id) =>
         id === "purpose" ? (
-          <Deferred key={id} fallback={<ChapterGhost id={id} />} what="this chapter">
+          <Deferred key={id} fallback={<ChapterGhost id={id} />} what="this chapter" anchorId={`story-${id}`}>
             <PurposeChapter />
           </Deferred>
         ) : (

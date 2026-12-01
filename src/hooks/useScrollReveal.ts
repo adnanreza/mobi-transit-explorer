@@ -25,8 +25,10 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>() {
     if (el.getBoundingClientRect().top <= window.innerHeight) return;
 
     setState("pending");
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
+    // Several entries can arrive in one callback (off, then on). Reading only
+    // the first could miss the arrival and leave the section hidden.
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
         setState("shown");
         observer.disconnect();
       }
@@ -52,8 +54,8 @@ export function useNearViewport<T extends HTMLElement = HTMLDivElement>(margin =
     const el = ref.current;
     if (near || !el) return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
           setNear(true);
           observer.disconnect();
         }

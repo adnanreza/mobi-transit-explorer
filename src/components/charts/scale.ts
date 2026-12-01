@@ -15,8 +15,12 @@ export function niceStep(max: number, target = 5): number {
 /** Tick values from zero up to the first round value at or above `max`. The
  *  last tick is the top of the plot. */
 export function yTicks(max: number, target = 5): number[] {
+  // A chart is handed whatever the data holds. Nothing finite and positive
+  // to scale to (an empty series, NaN, Infinity, a denormal) gets a plain
+  // unit axis; throwing here would take the page down with the chart.
   const step = niceStep(max, target);
-  const count = Math.max(1, Math.ceil(max / step - 1e-9));
+  if (!(max > 0) || !Number.isFinite(max) || !(step > 0) || !Number.isFinite(step)) return [0, 1];
+  const count = Math.min(20, Math.max(1, Math.ceil(max / step - 1e-9)));
   // toPrecision trims binary noise (0.1 * 3) without rounding real values.
   return Array.from({ length: count + 1 }, (_, i) => Number((i * step).toPrecision(12)));
 }

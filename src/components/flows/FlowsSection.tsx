@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ChartBoundary } from "@/components/charts/ChartBoundary";
 import { LineChart, type LineSeries } from "@/components/charts/LineChart";
 import { StationFinder } from "@/components/StationFinder";
 import { flows, stationsArtifact } from "@/data/stations";
@@ -108,7 +109,16 @@ export function FlowsSection() {
           role="img"
           aria-label={`${stationName}: average departures and returns per hour on a typical ${dayType === "weekday" ? "weekday" : "weekend day"}`}
         >
-          <LineChart labels={HOUR_LABELS} series={profileSeries} formatValue={oneDecimal} yTitle="bikes per hour (avg)" maxXTicks={8} legend />
+          <ChartBoundary>
+            <LineChart
+              labels={HOUR_LABELS}
+              series={profileSeries}
+              formatValue={oneDecimal}
+              yTitle="bikes per hour (avg)"
+              maxXTicks={8}
+              legend
+            />
+          </ChartBoundary>
         </div>
         {balance ? (
           <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground">

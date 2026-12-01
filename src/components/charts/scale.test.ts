@@ -17,6 +17,14 @@ describe("chart scale", () => {
     expect(yTicks(0)).toEqual([0, 1]);
   });
 
+  it("never throws or runs away on input no chart should see", () => {
+    // A throw here would unmount the chart, and once took the page with it.
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -5, 5e-324]) {
+      expect(yTicks(bad)).toEqual([0, 1]);
+    }
+    expect(yTicks(1e300).length).toBeLessThanOrEqual(21);
+  });
+
   it("ticks carry no binary noise", () => {
     for (const tick of yTicks(0.7)) expect(String(tick).length).toBeLessThan(6);
   });

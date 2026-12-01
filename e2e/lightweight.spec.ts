@@ -28,6 +28,26 @@ test("every chart is drawn at load, as markup, without scrolling to it", async (
     // Marks with real size on screen: the chart is laid out, not collapsed.
     expect(chart.sized, chart.label).toBeGreaterThan(0);
   }
+  // A mark can be in the document, have size, and still be invisible: a
+  // colour variable that failed to resolve paints nothing, and a plot row
+  // that collapsed leaves a sliver. So: every mark has ink, and the plot
+  // fills most of its box.
+  const visible = await charts.evaluateAll((els) =>
+    els.map((el) => {
+      const label = (el.getAttribute("aria-label") ?? "").slice(0, 40);
+      const inkless = [...el.querySelectorAll<SVGElement | HTMLElement>("svg path, svg rect, [data-bar]")].filter((mark) => {
+        const style = getComputedStyle(mark);
+        const paints = (value: string) => value !== "none" && value !== "transparent" && value !== "rgba(0, 0, 0, 0)" && value !== "";
+        return mark.matches("[data-bar]") ? !paints(style.backgroundColor) : !paints(style.stroke) && !paints(style.fill);
+      }).length;
+      const plot = el.querySelector("svg, [data-bar]")?.closest("svg, ul")?.getBoundingClientRect();
+      return { label, inkless, plotShare: plot ? plot.height / el.getBoundingClientRect().height : 0 };
+    }),
+  );
+  for (const chart of visible) {
+    expect(chart.inkless, chart.label).toBe(0);
+    expect(chart.plotShare, chart.label).toBeGreaterThan(0.6);
+  }
   // Nothing on the page is a canvas until the map starts.
   expect(await page.locator("canvas").count()).toBe(0);
 });
@@ -100,7 +120,96 @@ test("the first screen does not wait on the station data or the extended font", 
   const html = await (await page.request.get("/")).text();
   expect(html).not.toMatch(/stations-/);
   expect(html).not.toMatch(/InteractiveMap-/);
-  // One Inter Tight file, preloaded; the 88 KB extended-Latin file is gone.
+  // One Inter Tight file, preloaded; the 90 KB extended-Latin file is gone.
   expect(html).toMatch(/<link[^>]+rel="preload"[^>]+inter-tight-latin-wght-normal/);
   expect(requested.filter((name) => /latin-ext/.test(name))).toEqual([]);
+});
+
+// Phones. The first version of these charts passed every test above and still
+// ran a tooltip 42 px off a 390 px screen, set axis labels on top of one
+// another, and swallowed pinch-zoom over every chart.
+for (const width of [320, 390, 640, 1280]) {
+  test(`at ${width}px no axis label touches its neighbour or leaves the chart`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    const charts = page.locator("main [role='img']:has(svg), main [role='img']:has([data-bar])");
+    await expect(charts).toHaveCount(11);
+    const found = await charts.evaluateAll((els) => {
+      let inspected = 0;
+      const problems = els.flatMap((el) => {
+        const name = (el.getAttribute("aria-label") ?? "").slice(0, 30);
+        const box = el.getBoundingClientRect();
+        // x-axis rows: the short strips of absolutely placed labels
+        const rows = [...el.querySelectorAll<HTMLElement>("div.relative.mt-2.h-2\\.5")];
+        return rows.flatMap((row) => {
+          const labels = [...row.querySelectorAll("span")]
+            .map((span) => ({ text: span.textContent ?? "", rect: span.getBoundingClientRect() }))
+            .filter((label) => label.rect.width > 0)
+            .sort((a, b) => a.rect.left - b.rect.left);
+          inspected += labels.length;
+          const out: string[] = [];
+          labels.forEach((label, i) => {
+            if (i > 0 && label.rect.left < labels[i - 1].rect.right) {
+              out.push(`${name}: "${labels[i - 1].text}" overlaps "${label.text}"`);
+            }
+            if (label.rect.right > box.right + 1 || label.rect.left < box.left - 1) {
+              out.push(`${name}: "${label.text}" leaves the chart`);
+            }
+          });
+          return out;
+        });
+      });
+      return { problems, inspected };
+    });
+    // Ten charts carry an x axis; a selector that matched none would pass
+    // this test without looking at anything.
+    expect(found.inspected).toBeGreaterThan(30);
+    expect(found.problems).toEqual([]);
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`at ${width}px a tapped tooltip stays on the screen and the page does not scroll sideways`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await page.goto("/");
+    const charts = page.locator("main [role='img']:has(svg)");
+    await expect(charts).toHaveCount(10);
+    const count = await charts.count();
+    for (let i = 0; i < count; i += 1) {
+      const surface = charts.nth(i).locator("[style*='touch-action']");
+      await surface.scrollIntoViewIfNeeded();
+      const box = (await surface.boundingBox())!;
+      // left edge, middle, right edge: the tooltip must fit at all three
+      for (const f of [0.02, 0.5, 0.98]) {
+        await page.touchscreen.tap(box.x + box.width * f, box.y + box.height / 2);
+        const tip = charts.nth(i).getByRole("status");
+        await expect(tip).toBeVisible();
+        const rect = (await tip.boundingBox())!;
+        expect(rect.x, `chart ${i} at ${f}`).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.width, `chart ${i} at ${f}`).toBeLessThanOrEqual(width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `chart ${i} at ${f}`).toBeLessThanOrEqual(width);
+      }
+      // a tap elsewhere puts it away
+      await page.locator("h1").first().dispatchEvent("pointerdown");
+      await expect(charts.nth(i).getByRole("status")).toHaveCount(0);
+    }
+    // pinch-zoom is allowed from on top of a chart
+    const actions = await page.locator("main [role='img'] [style*='touch-action']").evaluateAll((els) =>
+      els.map((el) => getComputedStyle(el).touchAction),
+    );
+    expect(actions.length).toBeGreaterThan(10);
+    for (const action of actions) expect(action).toContain("pinch-zoom");
+    await context.close();
+  });
+}
+
+test("printing shows every section, including ones never scrolled to", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("[data-reveal='pending']").first()).toBeAttached();
+  await page.emulateMedia({ media: "print" });
+  const hidden = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("[data-reveal]")].filter((el) => Number(getComputedStyle(el).opacity) < 1).length,
+  );
+  expect(hidden).toBe(0);
 });

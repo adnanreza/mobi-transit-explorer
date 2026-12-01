@@ -39,6 +39,11 @@ export type AxisTick = { at: number; label: string };
 type ChartFrameProps = {
   yTicks: AxisTick[];
   xTicks?: AxisTick[];
+  /** How an x label sits on its tick. A line chart's points run edge to edge,
+   *  so its labels slide from left-aligned at the first point to right-aligned
+   *  at the last ("spread"); that keeps every gap equal and nothing hangs off
+   *  the plot. A bar chart's labels sit centred under their bars. */
+  xAnchor?: "spread" | "centre";
   yTitle?: string;
   legend?: { label: string; tone: Tone }[];
   /** The plot: an SVG that fills the box, plus any overlays. */
@@ -46,7 +51,7 @@ type ChartFrameProps = {
   className?: string;
 };
 
-export function ChartFrame({ yTicks, xTicks, yTitle, legend, children, className }: ChartFrameProps) {
+export function ChartFrame({ yTicks, xTicks, xAnchor = "centre", yTitle, legend, children, className }: ChartFrameProps) {
   // The widest label, set invisibly, gives the axis column its width; the
   // real labels are then pinned to their tick heights.
   const widest = yTicks.reduce((a, b) => (b.label.length > a.length ? b.label : a), "");
@@ -90,13 +95,16 @@ export function ChartFrame({ yTicks, xTicks, yTitle, legend, children, className
               key={`${tick.at}-${tick.label}`}
               className={cn(
                 "absolute top-0 whitespace-nowrap",
-                // A label centred on the first or last point would hang off
-                // the plot; pin those two to the edge.
-                tick.at < 4 ? "" : tick.at > 96 ? "-translate-x-full" : "-translate-x-1/2",
+                xAnchor === "centre" &&
+                  (tick.at < 4 ? "" : tick.at >= 96 ? "-translate-x-full" : "-translate-x-1/2"),
                 // Phones get every other label: the same ticks at half the width.
                 i % 2 === 1 && "hidden sm:inline",
               )}
-              style={{ left: `${tick.at}%` }}
+              style={
+                xAnchor === "spread"
+                  ? { left: `${tick.at}%`, transform: `translateX(-${tick.at}%)` }
+                  : { left: `${tick.at}%` }
+              }
             >
               {tick.label}
             </span>
@@ -159,8 +167,8 @@ export function PlotSvg({ children }: { children: ReactNode }) {
 
 /** Tracks which data index the pointer is over. `point` charts snap to the
  *  nearest of `count` points spread edge to edge; `band` charts to the band
- *  under the pointer. A mouse clears on leave; a touch keeps its tooltip until
- *  the reader taps somewhere else, since a finger has no hover to end. */
+ *  under the pointer. A mouse or pen clears on leave; a tap keeps its tooltip
+ *  until the reader taps somewhere else, since a finger has no hover to end. */
 export function useHoverIndex(count: number, mode: "point" | "band") {
   const [index, setIndex] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement>(null);
@@ -191,15 +199,18 @@ export function useHoverIndex(count: number, mode: "point" | "band") {
     onPointerMove: track,
     onPointerDown: track,
     onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.pointerType === "mouse") setIndex(null);
+      if (event.pointerType !== "touch") setIndex(null);
     },
+    // The browser cancels a touch once it becomes a scroll. That touch was
+    // never a tap on the chart, so it should not leave a tooltip behind.
+    onPointerCancel: () => setIndex(null),
   };
 
   return { index, plotRef, handlers };
 }
 
-/** The hover surface: fills the plot, lets the page scroll vertically under a
- *  finger, and reports horizontal position. */
+/** The hover surface: fills the plot and reports horizontal position. A
+ *  finger can still scroll the page and pinch to zoom from on top of it. */
 export function HoverSurface({
   plotRef,
   handlers,
@@ -210,7 +221,7 @@ export function HoverSurface({
   children?: ReactNode;
 }) {
   return (
-    <div ref={plotRef} className="absolute inset-0" style={{ touchAction: "pan-y" }} {...handlers}>
+    <div ref={plotRef} className="absolute inset-0" style={{ touchAction: "pan-y pinch-zoom" }} {...handlers}>
       {children}
     </div>
   );
@@ -218,19 +229,21 @@ export function HoverSurface({
 
 export type TooltipRow = { label?: string; value: string; tone?: Tone };
 
-/** The quiet tooltip: a title and one line per series, on the side of the
- *  pointer with more room. */
+/** The quiet tooltip: a title and one line per series. It slides with the
+ *  pointer from the plot's left edge to its right edge, so at any position it
+ *  is wholly inside the plot. An earlier version sat beside the pointer and
+ *  ran 42 px off a phone screen, which made the whole page scroll sideways. */
 export function ChartTooltip({ at, title, rows }: { at: number; title: string; rows: TooltipRow[] }) {
   const style: CSSProperties = {
     left: `${at}%`,
-    transform: at > 55 ? "translateX(calc(-100% - 10px))" : "translateX(10px)",
+    transform: `translateX(-${at}%)`,
     background: "var(--chart-tip-bg)",
     borderColor: "var(--chart-tip-border)",
   };
   return (
     <div
       role="status"
-      className="pointer-events-none absolute top-1 z-10 whitespace-nowrap rounded-md border px-2.5 py-2 text-[11px] leading-4"
+      className="pointer-events-none absolute top-1 z-10 max-w-full overflow-hidden whitespace-nowrap rounded-md border px-2.5 py-2 text-[11px] leading-4"
       style={style}
     >
       <p className="font-medium text-foreground">{title}</p>

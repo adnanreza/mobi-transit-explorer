@@ -1,8 +1,8 @@
 import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-// Still outlines for content that has not arrived yet. They hold the space
-// the real content will take, so the page does not jump when it lands. They
+// Still outlines for content that has not arrived yet. They hold about the
+// space the real content will take, so the page moves little when it lands. They
 // do not pulse: an outline that animates forever off screen costs the
 // compositor work for nothing, and the page once ran 215 of them at a time.
 // All are aria-hidden; the real content carries the semantics.

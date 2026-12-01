@@ -23,7 +23,9 @@ import {
 // These four sections read the per-station and flow data (about 340 KB of
 // JSON between them). Loading them as separate files keeps that weight out of
 // the bundle the hero waits on; they start downloading as soon as the page
-// renders and each shows a still outline until it arrives.
+// renders and each shows a still outline until it arrives. The outlines'
+// heights are the sections' measured heights at 390 px and 1280 px; widths
+// in between are approximate, and scroll anchoring absorbs the difference.
 const FlowsSection = lazy(() =>
   import("@/components/flows/FlowsSection").then((m) => ({ default: m.FlowsSection })),
 );
@@ -125,7 +127,7 @@ function App() {
             title="Flows"
             description="Bikes don't stay where riders leave them. Where the network fills, where it drains, and the daily work of putting it back."
           />
-          <Deferred what="the flows section" fallback={<SectionGhost className="min-h-[80rem]" />}>
+          <Deferred what="the flows section" fallback={<SectionGhost className="min-h-[101rem] xl:min-h-[73rem]" />}>
             <FlowsSection />
           </Deferred>
         </PageSection>
@@ -137,7 +139,7 @@ function App() {
             title="Map"
             description="Every active station at its true location. Explore trailing-12-month metrics and each station's transit connector profile."
           />
-          <Deferred what="the map section" fallback={<SectionGhost className="min-h-[60rem]" />}>
+          <Deferred what="the map section" fallback={<SectionGhost className="min-h-[82rem] xl:min-h-[42rem]" />}>
             <Explorer />
           </Deferred>
         </PageSection>
@@ -149,7 +151,7 @@ function App() {
             title="Signals to validate"
             description="Where the data shows pressure or unrealized transit connections. Patterns worth investigating, ranked from the trailing twelve months of trips."
           />
-          <Deferred what="the signals table" fallback={<SectionGhost className="min-h-[36rem]" />}>
+          <Deferred what="the signals table" fallback={<SectionGhost className="min-h-[112rem] xl:min-h-[46rem]" />}>
             <OpportunityTable />
           </Deferred>
         </PageSection>
@@ -161,7 +163,7 @@ function App() {
             title="Personal requests"
             description="Everything above is what the data says. This is what a rider asks: four requests from someone whose commute falls off the bottom edge of the map."
           />
-          <Deferred what="the requests section" fallback={<SectionGhost className="min-h-[40rem]" />}>
+          <Deferred what="the requests section" fallback={<SectionGhost className="min-h-[103rem] xl:min-h-[60rem]" />}>
             <PersonalRequests />
           </Deferred>
         </PageSection>

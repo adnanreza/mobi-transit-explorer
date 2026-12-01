@@ -3,7 +3,7 @@
    The font packages ship a file per script and let the browser pick by
    unicode-range. Their default stylesheet lists all seven scripts, and two
    station names (šxʷƛ̓ənəq Xwtl'e7énḵ Square and qəlɬaləməcən leləm) were
-   enough to make every visitor download the 88 KB extended-Latin file for six
+   enough to make every visitor download the 90 KB extended-Latin file for six
    letters. So:
 
    - Basic Latin comes from the packages' own files, with their ranges.
