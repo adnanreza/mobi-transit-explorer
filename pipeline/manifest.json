@@ -915,10 +915,10 @@
         },
         "ytd": {
           "file": "airquality/pm25-ytd.csv",
-          "usable_days": 322,
+          "usable_days": 323,
           "verified": false,
-          "sha256": "28daf19e8328f8e975cdae28349e762155504a43c3d2553f20bb2e2fcfc70c44",
-          "fetched_at": "2026-12-01T02:26:42+00:00"
+          "sha256": "6f1348053d5d95bbeccd7cec939929f204d843787c18904b804dc94e61a49741",
+          "fetched_at": "2026-12-01T17:36:42+00:00"
         },
         "2025": {
           "file": "airquality/pm25-2025.csv",
