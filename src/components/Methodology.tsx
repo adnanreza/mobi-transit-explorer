@@ -10,6 +10,7 @@ import {
   offListSentence,
   sourceSpanLabel,
   sourceSpanYearsLabel,
+  uncoveredSentence,
   windowLabel,
 } from "@/data";
 
@@ -19,6 +20,8 @@ const formatNumber = (value: number) => value.toLocaleString("en-CA");
 // recent trips that nothing locates. The sentences live in @/data, where
 // they are tested on fixed inputs.
 const cannotPlace = cannotPlaceSentence(meta);
+// Spec 056: PM2.5 days no source still holds, named only when there are any.
+const uncoveredPm25 = uncoveredSentence(airquality.uncovered);
 
 const { evaluation, droppedDays } = forecast.modelCard;
 const holdoutYear = Number(evaluation.holdoutStart.slice(0, 4));
@@ -281,7 +284,8 @@ export function Methodology() {
           stations at once; local traffic cannot. The province has verified
           readings through {airquality.verifiedThrough.slice(0, 4)}; later
           readings come from its unverified daily feed and are used as
-          published. Every smoke day is compared with clear days in the same
+          published.{uncoveredPm25 ? ` ${uncoveredPm25}` : null} Every smoke
+          day is compared with clear days in the same
           month and year, because wildfire season is also peak riding season
           and any wider comparison would launder seasonality into an air
           quality claim. Daily mean PM2.5 was also tested as a forecast model

@@ -9,6 +9,7 @@ import {
   meta,
   offListSentence,
   sourceSpanLabel,
+  uncoveredSentence,
 } from "@/data";
 
 describe("Methodology", () => {
@@ -86,6 +87,16 @@ describe("Methodology", () => {
         new RegExp(`verified\\s+readings through ${airquality.verifiedThrough.slice(0, 4)}`),
       ),
     ).toBeInTheDocument();
+  });
+
+  it("names the PM2.5 days no source holds only when there are any (spec 056)", () => {
+    // The wording is tested on fixed inputs in generated.test.ts.
+    const { container } = render(<Methodology />);
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    const sentence = uncoveredSentence(airquality.uncovered);
+    if (sentence) expect(text).toContain(sentence);
+    else expect(text).not.toContain("could not be recovered");
+    expect(text).toContain("are used as published. Every smoke day is compared");
   });
 
   it("describes the forecast's inputs, grading rule and dropped days from the artifact", () => {

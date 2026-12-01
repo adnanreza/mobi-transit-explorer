@@ -230,6 +230,9 @@ export type AirQualityArtifact = {
   smokeThresholdUgM3: number;
   verifiedThrough: string; // last day covered by BC ENV verified data
   coverage: { firstDay: string | null; lastDay: string | null; days: number };
+  // Day ranges of a finished year that no file in BC ENV's archive still
+  // holds (spec 056). Empty normally; the methodology names them.
+  uncovered: { from: string; to: string }[];
   smokeDayCount: number;
   avgSmokeDayDropPct: number | null; // mean of per-day drops vs same-month clear days
   medianSmokeDayDropPct: number | null; // the typical smoke day, robust to the 2020 event

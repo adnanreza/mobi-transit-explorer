@@ -112,8 +112,9 @@ Run the fetchers one at a time. `download`, `weather_fetch`, and
 write the whole file back, so two running at once lose one side's checksums
 (it happened on the July 2026 run; `inventory` does not checksum the weather
 reference, so nothing caught it). After a full run, `git diff pipeline/manifest.json`
-should show the new month, new content for the current `ec_weather` year and
-the `bc_env_airquality` year-to-date file, `gbfs_station_information` when the
+should show the new month, new content for the current `ec_weather` year, the
+`bc_env_airquality` changes listed under "Air quality" below,
+`gbfs_station_information` when the
 feed changed, and a new `fetched_at` with the same checksum on the City of
 Vancouver entries and the earlier weather years. `equity_dock_snapshot` must
 not appear in the diff. Verify that before committing. Unmapped
@@ -137,6 +138,61 @@ bytes, docks, `feed_last_updated`) under the same manifest key, rerun
 so it changes too (spec 050). `dockSnapshot` is the UTC date of the feed's
 `last_updated`; a copy taken on a Vancouver evening carries the next day's
 date, and the artifact's `dockFeedLastUpdated` gives the full timestamp.
+
+### Air quality (spec 056)
+
+`airquality_fetch.py` keeps one file per year, `data-raw/airquality/pm25-{year}.csv`,
+and one entry per year under `reference.bc_env_airquality.years`. An entry
+records whether the year is verified, which source supplied which days
+(`sources`), its first and last day with a reading, usable days, the checksum,
+when it was fetched, and `uncovered`: the days of a finished year that no
+source holds, empty normally. A verified year also records the modification
+time and size of the province's file (`upstream_modified`, `upstream_size`).
+
+The fetcher reads which years are verified from the province's archive. A year
+counts once `AnnualSummary/{year}/PM25.csv` exists and holds both stations
+from the January 1 01:00 row to the December 31 24:00 row. Every other year
+comes from the year-to-date file, which holds every day since the last
+verified year (it does not reset on January 1), with the STATION_DATA files,
+the 30-day file and the year's own kept file filling days it lacks. How long
+the STATION_DATA files keep a year is not known, so each run records their
+first and last hour under `station_data`. If the archive cannot be listed or a
+download fails, the run stops and changes nothing.
+
+After a routine run, the `bc_env_airquality` part of the manifest diff should
+show new modification times, sizes and first and last hours under
+`year_to_date`, `station_data` and `air_quality`, and, for each unverified year
+the year-to-date file holds, a new `sha256`, `usable_days`, `last_day`,
+`fetched_at` and last `sources` day. Between January and the summer there are
+two unverified years. Verified years and `verified_through` do not move.
+
+When the fetcher prints one of these, act on it before committing:
+
+- *"{year} verified file adopted"*: the province published a year's verified
+  file. The year's kept file is rewritten from it, `verified` turns true,
+  `verified_through` moves up, and the run prints usable days before and after
+  and every day whose smoke flag changed. Copy those lines into the month's
+  spec, check them against the airquality.json diff (`verifiedThrough` moves;
+  smoke counts may move too), and say in the spec which smoke days changed.
+- *"{year} verified file revised"*: the province rewrote a file it had
+  already published. Same report, same review. A moved smoke figure is
+  expected here; explain it in the spec, do not revert it.
+- *"not adopted, ... fails the coverage check"*: usually an upload in
+  progress. Nothing changes for that year; run again later. If it persists,
+  open the file and see which station stops short.
+- *"{year} HAS DROPPED OUT OF THE YEAR-TO-DATE FILE"*: the province removed a
+  year before publishing its verified file. The kept file stays as it is;
+  later days come from STATION_DATA or the 30-day file only where they still
+  hold them. Once the year has ended, the days no source holds go into
+  `uncovered` and the methodology page names them. The refresh still
+  publishes. Check that `uncovered` matches the printed warning.
+- *"never demoted"*: the archive no longer lists a verified year's file. The
+  kept file stays; find out what the province changed before doing anything.
+
+`publish.py` fails if two kept files share a day and station, if a file holds
+another year's rows, or if a day has more than 24 hours at a station.
+`--migrate-only` was the one-time split of the old `pm25-ytd.csv` and does
+nothing now.
 
 ### The station location record (spec 054)
 
