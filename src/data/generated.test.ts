@@ -331,11 +331,15 @@ describe("generated data contracts", () => {
     // last-12-months window is reported, not gated
     expect(ev.holdout.model.mae).toBeLessThan(ev.holdout.yardsticks.multiYearAverage.mae);
     expect(ev.holdout.model.mae).toBeLessThan(ev.holdout.yardsticks.sameMonthLastYear.mae);
-    for (const score of [ev.holdout, ev.last12Months]) {
-      expect(score.model.r2).toBeGreaterThan(0);
+    expect(ev.holdout.model.r2).toBeGreaterThan(0);
+    for (const score of [ev.holdout, ev.last12Months, ...ev.years.map((row) => row.score)]) {
       expect(score.model.r2).toBeLessThanOrEqual(1);
       expect(Number.isInteger(score.model.bias)).toBe(true);
+      expect(score.n).toBeGreaterThan(0);
     }
+    // each scored year carries its own score, and the years add up to the holdout
+    expect(ev.years.map((row) => row.score.n)).toEqual(ev.years.map((row) => row.nScored));
+    expect(ev.years.reduce((sum, row) => sum + row.score.n, 0)).toBe(ev.holdout.n);
   });
 
   it("total generated payload stays inside the size budget", () => {

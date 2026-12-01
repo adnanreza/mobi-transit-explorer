@@ -129,23 +129,26 @@ export function WeatherModelBlock() {
       <p className="mt-6 max-w-2xl text-xs leading-5 text-muted-foreground">
         Model card: {card.features.length} inputs, and more rain can never
         predict more trips. The forecast is graded one year at a time. Each
-        year is predicted by a model trained only on the years before it, so
-        no day is scored by a model that saw it: {yearlyModelsPhrase()}. A
-        year joins training once the data reaches the January after it. Over
-        all {fmt(holdout.n)} scored days ({monthRangeLabel(holdout.range)}),
-        it misses by {fmt(holdout.model.mae)} trips a day on average.{" "}
-        {signedErrorSentence(holdout.model.bias)} R² is {holdout.model.r2}, the
-        share of the day-to-day swings in trips it explains (1 would be
-        perfect). For comparison, two simple yardsticks on the same days: the
-        average for the same month and day type (weekday or weekend) over the
-        training years misses by{" "}
+        year is predicted, given each day's recorded temperature and rain, by
+        a model trained only on the years before it, so no day is scored by a
+        model that saw it: {yearlyModelsPhrase()}. A year joins training once
+        the data reaches the January after it. Over all {fmt(holdout.n)}{" "}
+        scored days ({monthRangeLabel(holdout.range)}), it misses by{" "}
+        {fmt(holdout.model.mae)} trips a day on average.{" "}
+        {signedErrorSentence(holdout.model.bias)} R² is {holdout.model.r2}:
+        the share of all variation in daily trips across those days that it
+        accounts for, most of which is the difference between seasons (1
+        would be perfect). Two simple yardsticks on the same days, which use
+        the calendar alone: the average for the same month and day type
+        (weekday or weekend) over the training years misses by{" "}
         {fmt(holdout.yardsticks.multiYearAverage.mae)}, and the same month and
-        day type last year by {fmt(holdout.yardsticks.sameMonthLastYear.mae)}.
-        Over the last 12 months ({monthRangeLabel(last12.range)}), it misses
-        by {fmt(last12.model.mae)} a day on average and{" "}
+        day type the year before by{" "}
+        {fmt(holdout.yardsticks.sameMonthLastYear.mae)}. Over the last 12
+        months ({monthRangeLabel(last12.range)}, {fmt(last12.n)} scored
+        days), it misses by {fmt(last12.model.mae)} a day on average and{" "}
         {runsPhrase(last12.model.bias)}; the yardsticks miss by{" "}
         {fmt(last12.yardsticks.multiYearAverage.mae)} (the average) and{" "}
-        {fmt(last12.yardsticks.sameMonthLastYear.mae)} (last year).
+        {fmt(last12.yardsticks.sameMonthLastYear.mae)} (the year before).
       </p>
       <p className="mt-3 max-w-2xl text-xs leading-5 text-muted-foreground">
         The predictions above come from a separate model, refit on all data

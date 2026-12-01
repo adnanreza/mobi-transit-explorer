@@ -2,7 +2,7 @@ requests>=2.32
 openpyxl>=3.1
 duckdb>=1.2
 pytest>=8
-scikit-learn>=1.5
+scikit-learn==1.9.0
 numpy>=1.26
 tableauhyperapi>=0.0.19484
 # Spec 048 geometry stack. GEOS/PROJ versions move buffer vertices in the

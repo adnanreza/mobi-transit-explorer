@@ -138,6 +138,7 @@ export type ForecastYear = {
   nTrain: number;
   scoredRange: string;
   nScored: number;
+  score: ForecastScore; // this year alone; reported, not gated
 };
 
 export type ForecastArtifact = {

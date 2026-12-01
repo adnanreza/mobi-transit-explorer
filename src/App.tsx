@@ -13,7 +13,6 @@ import { SectionHeader } from "@/components/SectionHeader";
 import { SectionGhost } from "@/components/Skeletons";
 import { Button } from "@/components/ui/button";
 import {
-  forecast,
   meta,
   sourceSpanLabel,
   sourceSpanYearsTitle,
@@ -51,7 +50,6 @@ const navItems = [
 
 const totalTrips = meta.totals.trips.toLocaleString("en-CA");
 const millionKm = (meta.totals.distanceKm / 1e6).toFixed(1);
-const forecastHoldoutYear = forecast.modelCard.evaluation.holdoutStart.slice(0, 4);
 
 function App() {
   return (
@@ -117,7 +115,7 @@ function App() {
         <PageSection id="forecast" className="space-y-10">
           <SectionHeader
             title="Forecast"
-            description={`What moves ridership: a model over calendar and Environment Canada weather. Each year since ${forecastHoldoutYear} is predicted by a version trained only on earlier years, then scored. The day picker uses a version refit on all data. Pick a day.`}
+            description="What moves ridership: a model over the calendar and Environment Canada weather, graded each year on days it never saw. Pick a day."
           />
           <WeatherModelBlock />
         </PageSection>

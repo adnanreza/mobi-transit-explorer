@@ -214,8 +214,9 @@ export function Methodology() {
         </p>
         <p className="mt-4">
           The forecast is graded one year at a time. Each year from{" "}
-          {holdoutYear} on is predicted by a model trained only on the years
-          before it, so no day is scored by a model that saw it. Retraining
+          {holdoutYear} on is predicted, given each day's recorded temperature
+          and rain, by a model trained only on the years before it, so no day
+          is scored by a model that saw it. Retraining
           each year matters because of the year counter: decision trees cannot
           carry a trend past the last year they saw, so a model trained once
           would predict every later year at its last year's level. A year
@@ -224,13 +225,19 @@ export function Methodology() {
           month. The data ends in{" "}
           {monthYearLabel(evaluation.lastMonth)}, so{" "}
           {evaluation.lastCompleteYear} is the last complete year and{" "}
-          {evaluation.lastCompleteYear + 1} joins training in January{" "}
-          {evaluation.lastCompleteYear + 2}. The model is compared with two
-          yardsticks on the same days: the average for the same month and day
-          type (weekday or weekend) over the same training years, and the same
-          month and day type last year. It must beat both over all scored days
-          before it ships. A score for the last 12 months is reported beside
-          it, but it is not a pass or fail test. The predictions shown come
+          {evaluation.lastCompleteYear + 1} joins training once the data
+          reaches January {evaluation.lastCompleteYear + 2}. The model is
+          compared with two yardsticks on the same days, which use the
+          calendar alone: the average for the same month and day type (weekday
+          or weekend) over the same training years, and the same month and day
+          type the year before. Its average miss must be smaller than both
+          over all scored days before it ships. A score for the last 12 months
+          is reported beside it, but it is not a pass or fail test. This rule
+          replaced an earlier one in December 2026. Until then one model
+          trained through 2024 was graded on every later day; ridership fell
+          after 2024, that model could not follow it, and it ran high. The
+          repo records the old and new scores side by side. The predictions
+          shown come
           from a separate model refit on all data, set to the last complete
           year's level; the browser gets a small precomputed grid, not a live
           model.{" "}

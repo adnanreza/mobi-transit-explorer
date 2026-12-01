@@ -421,6 +421,13 @@ def main() -> int:
     # complete years before it (scoring_plan). These are the generalization
     # numbers reported in the card.
     result = rolling_yearly_eval(days, X, y, last_month)
+    # Each scored year also carries its own scores. The pooled holdout grows
+    # every year, so a poor later year could otherwise hide behind good
+    # earlier ones. Reported, not gated.
+    for row in result["years"]:
+        row["score"] = score_window(
+            days, y, result, date(row["year"], 1, 1), date(row["year"], 12, 31)
+        )
     holdout = score_window(days, y, result, TEST_SPLIT, month_end(last_month))
     window_start, window_end = last_12_months(last_month)
     last_12 = score_window(days, y, result, window_start, window_end)

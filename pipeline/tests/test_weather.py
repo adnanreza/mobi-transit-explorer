@@ -59,6 +59,48 @@ def _run_rolling(days: list[date], last_month: str) -> dict:
     return train_model.rolling_yearly_eval(days, X, y, last_month, make_model=_CutoffModel)
 
 
+def test_two_scored_years_get_their_own_yardsticks_and_true_means():
+    """Found in the review of spec 053: seven broken versions passed the suite,
+    among them yardstick tables frozen at the first scored year (which flatters
+    the model), a median reported as the mean, and Friday counted as weekend.
+    The earlier fixture had one scored year, two scored days and no Friday."""
+    days = [
+        date(2022, 1, 3),  # Mon
+        date(2023, 1, 2),  # Mon
+        date(2024, 1, 1),  # Mon
+        date(2024, 1, 5),  # Fri: a weekday
+        date(2025, 1, 6),  # Mon, scored by the model trained through 2024
+        date(2025, 1, 7),  # Tue, scored
+        date(2025, 1, 8),  # Wed, scored
+        date(2026, 1, 5),  # Mon, scored by the model trained through 2025
+    ]
+    y = np.array([100.0, 200.0, 300.0, 500.0, 400.0, 430.0, 710.0, 600.0])
+
+    class Constant:
+        def fit(self, X, y):
+            return self
+
+        def predict(self, X):
+            return np.full(len(X), 500.0)
+
+    result = train_model.rolling_yearly_eval(
+        days, np.zeros((len(days), 1)), y, "2026-01", make_model=Constant
+    )
+    # 2025 days: the average is over 2022-2024, and last year is 2024
+    assert result["average"][4:7] == pytest.approx([275.0] * 3)
+    assert result["lastYear"][4:7] == pytest.approx([400.0] * 3)
+    # the 2026 day: the average now includes 2025, and last year is 2025
+    assert result["average"][7] == pytest.approx(2640 / 7)
+    assert result["lastYear"][7] == pytest.approx(1540 / 3)
+
+    window = train_model.score_window(days, y, result, date(2025, 1, 1), date(2026, 1, 31))
+    assert window["n"] == 4
+    # misses 100, 70, 210, 100: the mean is 120 (the median would be 100)
+    assert window["model"]["mae"] == 120
+    # signed: +100, +70, -210, -100: the mean is -35 (the median would be -15)
+    assert window["model"]["bias"] == -35
+
+
 def test_no_day_is_scored_by_a_model_that_saw_its_year():
     """Leakage guard: run the real fit/score loop and check, day by day, that
     the model that scored a day was trained only on earlier years."""
@@ -70,7 +112,11 @@ def test_no_day_is_scored_by_a_model_that_saw_its_year():
             assert np.isnan(last_trained), f"{day} is before the holdout but was scored"
             continue
         assert not np.isnan(last_trained), f"holdout day {day} was never scored"
-        assert date.fromordinal(int(last_trained)) < date(day.year, 1, 1), (
+        # Equality, not "earlier than": a stale model (2026 scored by the one
+        # trained through 2024, which is the old rule) is not leakage, and a
+        # "<" check let it pass. Each day gets the model trained through the
+        # end of the year before it, exactly.
+        assert date.fromordinal(int(last_trained)) == date(day.year - 1, 12, 31), (
             f"{day} was scored by a model trained through "
             f"{date.fromordinal(int(last_trained))}"
         )

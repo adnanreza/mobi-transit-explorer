@@ -96,9 +96,12 @@ describe("Methodology", () => {
       "the last complete year is the one before the year of the data's last month",
     );
     expect(text).toContain(
-      `${ev.lastCompleteYear} is the last complete year and ${ev.lastCompleteYear + 1} joins training in January ${ev.lastCompleteYear + 2}`,
+      `${ev.lastCompleteYear} is the last complete year and ${ev.lastCompleteYear + 1} joins training once the data reaches January ${ev.lastCompleteYear + 2}`,
     );
-    expect(text).toContain("It must beat both over all scored days before it ships.");
+    expect(text).toContain("Its average miss must be smaller than both over all scored days before it ships.");
+    expect(text).toContain("given each day's recorded temperature and rain");
+    // the page owns up to the rule having changed, and why
+    expect(text).toContain("This rule replaced an earlier one in December 2026.");
     expect(text).toContain("it is not a pass or fail test");
     expect(text).not.toMatch(/seasonal-naive/);
     // days drop for missing temperature OR precipitation, so it says weather
