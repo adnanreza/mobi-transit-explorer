@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { forecast } from "@/data";
+import { forecast, monthRangeLabel, trainedThroughYear } from "@/data";
 import {
   Select,
   SelectContent,
@@ -20,6 +20,33 @@ const RAIN_LABELS: Record<number, string> = {
   25: "Pouring (25 mm)",
 };
 
+const fmt = (value: number) => value.toLocaleString("en-CA");
+
+// The average signed error, which a typical-miss figure hides.
+// "It runs high: its predictions average 271 trips a day above the actual count."
+function signedErrorSentence(bias: number): string {
+  if (bias === 0) return "It runs neither high nor low on average.";
+  const high = bias > 0;
+  return `It runs ${high ? "high" : "low"}: its predictions average ${fmt(Math.abs(bias))} trips a day ${high ? "above" : "below"} the actual count.`;
+}
+
+// "runs 180 a day high"
+function runsPhrase(bias: number): string {
+  if (bias === 0) return "runs neither high nor low";
+  return `runs ${fmt(Math.abs(bias))} a day ${bias > 0 ? "high" : "low"}`;
+}
+
+// "2025 was predicted by a model trained on 2,758 days through 2024 and 2026
+// by one trained on 3,109 days through 2025"
+function yearlyModelsPhrase(): string {
+  const parts = forecast.modelCard.evaluation.years.map(
+    (row, i) =>
+      `${row.year} ${i === 0 ? "was predicted by a model" : "by one"} trained on ${fmt(row.nTrain)} days through ${trainedThroughYear(row.trainRange)}`,
+  );
+  if (parts.length < 2) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")}${parts.length > 2 ? "," : ""} and ${parts[parts.length - 1]}`;
+}
+
 // A lookup into the precomputed prediction grid — no ML runs in the browser.
 export function WeatherModelBlock() {
   const [month, setMonth] = useState(6); // July
@@ -31,6 +58,7 @@ export function WeatherModelBlock() {
 
   const trips = forecast.grid[month][dayType][tempIdx][rainIdx];
   const card = forecast.modelCard;
+  const { holdout, last12Months: last12 } = card.evaluation;
 
   // Flag month/temperature combinations Vancouver has never recorded (e.g. a
   // 22°C January) rather than showing a confident extrapolated number.
@@ -93,24 +121,43 @@ export function WeatherModelBlock() {
             </span>
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            at {card.gridReferenceYear} network size
+            at {card.gridReferenceYear} ridership levels
           </p>
         </>
       )}
 
       <p className="mt-6 max-w-2xl text-xs leading-5 text-muted-foreground">
-        Model card: {card.features.length} features; {card.constraint}. Evaluated
-        by a time split: trained on {card.nTrain.toLocaleString("en-CA")} days
-        through 2024, tested on {card.nTest.toLocaleString("en-CA")} unseen days
-        ({card.testRange}). Mean error {card.testMae.toLocaleString("en-CA")}{" "}
-        trips/day vs {card.baselineMae.toLocaleString("en-CA")} for a
-        seasonal-naive baseline, R² {card.testR2}. The predictions above come
-        from a model refit on all data through {card.gridFitRange.split(" to ").pop()} and
-        reflect {card.gridReferenceYear} demand levels. Weather from{" "}
-        {card.station}. Predictions are only meaningful within each month's
-        historically observed temperature range, and never fall below the fewest
-        trips ever seen in a day. Associations, not causal claims: the data has
-        no events, and holidays are a single flag.
+        Model card: {card.features.length} inputs, and more rain can never
+        predict more trips. The forecast is graded one year at a time. Each
+        year is predicted, given each day's recorded temperature and rain, by
+        a model trained only on the years before it, so no day is scored by a
+        model that saw it: {yearlyModelsPhrase()}. A year joins training once
+        the data reaches the January after it. Over all {fmt(holdout.n)}{" "}
+        scored days ({monthRangeLabel(holdout.range)}), it misses by{" "}
+        {fmt(holdout.model.mae)} trips a day on average.{" "}
+        {signedErrorSentence(holdout.model.bias)} R² is {holdout.model.r2}:
+        the share of all variation in daily trips across those days that it
+        accounts for, most of which is the difference between seasons (1
+        would be perfect). Two simple yardsticks on the same days, which use
+        the calendar alone: the average for the same month and day type
+        (weekday or weekend) over the training years misses by{" "}
+        {fmt(holdout.yardsticks.multiYearAverage.mae)}, and the same month and
+        day type the year before by{" "}
+        {fmt(holdout.yardsticks.sameMonthLastYear.mae)}. Over the last 12
+        months ({monthRangeLabel(last12.range)}, {fmt(last12.n)} scored
+        days), it misses by {fmt(last12.model.mae)} a day on average and{" "}
+        {runsPhrase(last12.model.bias)}; the yardsticks miss by{" "}
+        {fmt(last12.yardsticks.multiYearAverage.mae)} (the average) and{" "}
+        {fmt(last12.yardsticks.sameMonthLastYear.mae)} (the year before).
+      </p>
+      <p className="mt-3 max-w-2xl text-xs leading-5 text-muted-foreground">
+        The predictions above come from a separate model, refit on all data
+        through {card.gridFitRange.split(" to ").pop()} and set to{" "}
+        {card.gridReferenceYear} levels. It is not the one graded above.
+        Weather from {card.station}. Predictions are only meaningful within
+        each month's historically observed temperature range, and never fall
+        below the fewest trips ever seen in a day. Associations, not causal
+        claims: the data has no events, and holidays are a single flag.
       </p>
     </div>
   );

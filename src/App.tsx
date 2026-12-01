@@ -115,7 +115,7 @@ function App() {
         <PageSection id="forecast" className="space-y-10">
           <SectionHeader
             title="Forecast"
-            description="What moves ridership: a model over calendar and Environment Canada weather, trained on 2017–2024 and tested on everything since. Pick a day."
+            description="What moves ridership: a model over the calendar and Environment Canada weather, graded each year on days it never saw. Pick a day."
           />
           <WeatherModelBlock />
         </PageSection>

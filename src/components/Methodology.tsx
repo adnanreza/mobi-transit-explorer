@@ -4,12 +4,20 @@ import {
   crashContext,
   forecast,
   meta,
+  monthYearLabel,
   sourceSpanLabel,
   sourceSpanYearsLabel,
   windowLabel,
 } from "@/data";
 
 const formatNumber = (value: number) => value.toLocaleString("en-CA");
+
+const { evaluation, droppedDays } = forecast.modelCard;
+const holdoutYear = Number(evaluation.holdoutStart.slice(0, 4));
+// The year before the holdout that lost the most days to missing weather.
+const worstDroppedYear = Object.entries(droppedDays.perYear)
+  .filter(([year]) => Number(year) < holdoutYear)
+  .reduce<[string, number]>((worst, row) => (row[1] > worst[1] ? row : worst), ["", 0]);
 
 const REPORT_URL =
   "https://github.com/adnanreza/mobi-transit-explorer/blob/main/docs/data-quality-report.md";
@@ -196,23 +204,50 @@ export function Methodology() {
           Licence – Canada), not the unreliable bike-sensor column. The weather
           chart classifies each day once by its ambient mean temperature and
           averages that day's trips, so "days near 22° see about N trips" is
-          literally true. The widget is a gradient-boosted model (scikit-learn)
-          over day of week, cyclical month, mean temperature, precipitation, and
-          a BC-holiday flag, with rain constrained so more of it can never
-          predict more trips. It is evaluated by a time split: trained on
-          2017–2024, scored on unseen 2025-onward days, and required to beat
-          a seasonal-naive baseline before it ships. The predictions shown come from a
-          model refit on all data and reflect the last complete year's demand;
-          the browser gets a ~5 KB precomputed grid, not a live model.{" "}
+          literally true. The widget is a gradient-boosted model (scikit-learn:
+          many small decision trees, each one correcting the errors of the
+          ones before it) over {forecast.modelCard.features.length} inputs: day
+          of week, a weekend flag, the month (written as two numbers that place
+          it on a circle, so December sits next to January), mean temperature,
+          precipitation, a year counter, and a BC-holiday flag. Rain is
+          constrained so more of it can never predict more trips.
+        </p>
+        <p className="mt-4">
+          The forecast is graded one year at a time. Each year from{" "}
+          {holdoutYear} on is predicted, given each day's recorded temperature
+          and rain, by a model trained only on the years before it, so no day
+          is scored by a model that saw it. Retraining
+          each year matters because of the year counter: decision trees cannot
+          carry a trend past the last year they saw, so a model trained once
+          would predict every later year at its last year's level. A year
+          joins training only once it is complete, and the rule is fixed: the
+          last complete year is the one before the year of the data's last
+          month. The data ends in{" "}
+          {monthYearLabel(evaluation.lastMonth)}, so{" "}
+          {evaluation.lastCompleteYear} is the last complete year and{" "}
+          {evaluation.lastCompleteYear + 1} joins training once the data
+          reaches January {evaluation.lastCompleteYear + 2}. The model is
+          compared with two yardsticks on the same days, which use the
+          calendar alone: the average for the same month and day type (weekday
+          or weekend) over the same training years, and the same month and day
+          type the year before. Its average miss must be smaller than both
+          over all scored days before it ships. A score for the last 12 months
+          is reported beside it, but it is not a pass or fail test. This rule
+          replaced an earlier one in December 2026. Until then one model
+          trained through 2024 was graded on every later day; ridership fell
+          after 2024, that model could not follow it, and it ran high. The
+          repo records the old and new scores side by side. The predictions
+          shown come
+          from a separate model refit on all data, set to the last complete
+          year's level; the browser gets a small precomputed grid, not a live
+          model.{" "}
           <strong className="font-medium text-foreground">Disclosure:</strong>{" "}
-          the model omits{" "}
-          {formatNumber(forecast.modelCard.droppedDays.total)} days lacking
-          Environment Canada precipitation:{" "}
-          {formatNumber(forecast.modelCard.droppedDays.trainingWindow)} in the
-          2017–2024 fitting window (most in 2020), and{" "}
-          {formatNumber(forecast.modelCard.droppedDays.holdoutWindow)} in the
-          2025+ evaluation window; the model has not been fitted on or scored
-          against these conditions.
+          the model leaves out {formatNumber(droppedDays.total)} days lacking
+          Environment Canada weather (a missing temperature or precipitation
+          reading): {formatNumber(droppedDays.beforeHoldout)} before{" "}
+          {holdoutYear} ({formatNumber(worstDroppedYear[1])} of them in{" "}
+          {worstDroppedYear[0]}) and {formatNumber(droppedDays.inHoldout)}{" "}
+          since. No model was fitted on or scored against these days.
         </p>
       </Section>
 
@@ -234,11 +269,10 @@ export function Methodology() {
           month and year, because wildfire season is also peak riding season
           and any wider comparison would launder seasonality into an air
           quality claim. Daily mean PM2.5 was also tested as a forecast model
-          feature on the same {forecast.modelCard.testRange.slice(0, 4)}
-          -onward holdout, fit and scored on an identical day pool with and
-          without it. It did not improve the model, so it is not a model
-          input and the numbers above stay association, not prediction. The
-          exact comparison lives in the spec for this feature in the repo.
+          input on the same {holdoutYear}-onward holdout, fit and scored on an
+          identical day pool with and without it. It did not clearly improve
+          the forecast, so it is not a model input and the numbers above stay
+          association, not prediction. The exact comparisons live in the repo.
         </p>
       </Section>
 

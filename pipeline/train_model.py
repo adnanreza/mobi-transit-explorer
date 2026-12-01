@@ -2,9 +2,19 @@
 
 Daily countable trips ~ gradient-boosted trees over calendar + weather
 features, with a monotonic constraint that more rain can never predict more
-trips. Evaluated on a strict time split (train through 2024, test 2025→)
-against a seasonal-naive baseline, and published as a precomputed prediction
-grid so the browser needs no ML runtime.
+trips.
+
+Grading (spec 053): every day from TEST_SPLIT on is scored, one calendar year
+at a time, by a model trained only on the complete years before that year.
+2025 is scored by a model trained through 2024, 2026 by one trained through
+2025, and so on. A year joins training only once it is complete, by the fixed
+rule in last_complete_year(). Two yardsticks are scored on the same days: the
+multi-year average for the month and day type over that year's training days,
+and the same month and day type last year. The card reports the whole holdout
+and the last 12 complete months.
+
+The day picker is fed by a separate model refit on all data and published as
+a precomputed prediction grid, so the browser needs no ML runtime.
 
 Usage: python pipeline/train_model.py
 """
@@ -12,10 +22,12 @@ Usage: python pipeline/train_model.py
 from __future__ import annotations
 
 import argparse
+import calendar
 import csv
 import json
 import sys
 from datetime import date, timedelta
+from typing import Callable
 
 import duckdb
 import numpy as np
@@ -27,6 +39,8 @@ import common
 WEATHER_DIR = common.DATA_RAW / "weather"
 OUT = common.REPO_ROOT / "src" / "data" / "generated" / "forecast.json"
 WAREHOUSE = common.REPO_ROOT / "data-warehouse" / "mobi.duckdb"
+# First scored day. The holdout is every day from here to the end of the
+# data, and it starts on January 1 so it splits into whole calendar years.
 TEST_SPLIT = date(2025, 1, 1)
 # EC ambient means for Vancouver top out near 26C; a 30C band would be pure
 # extrapolation (and produced a byte-identical duplicate of the 26C column).
@@ -35,6 +49,171 @@ RAIN_LEVELS_MM = [0, 2, 10, 25]
 # feature order matters: monotonic_cst is positional
 FEATURES = ["dow", "is_weekend", "month_sin", "month_cos", "temp", "precip", "year_index", "is_holiday"]
 MONOTONIC = [0, 0, 0, 0, 0, -1, 0, 0]  # precip: never predicts more trips
+
+
+def new_model(monotonic: list[int] = MONOTONIC) -> HistGradientBoostingRegressor:
+    """The one model configuration, for every yearly fit and the grid refit.
+
+    Fixed seed; with under 10,000 rows early stopping stays off, so a fit is
+    deterministic and check-artifacts can compare bytes.
+    """
+    return HistGradientBoostingRegressor(
+        monotonic_cst=monotonic, random_state=42, max_iter=300
+    )
+
+
+# --- the grading rule (spec 053) -------------------------------------------
+
+
+def last_complete_year(last_month: str) -> int:
+    """The last calendar year that counts as complete, for a last month "YYYY-MM".
+
+    The fixed rule: it is the year before the year of the data's last month.
+    The year the data ends in never counts as complete, even when the data
+    ends in December; it joins training when the next January's trip file
+    lands. This is the same definition as lastCompleteYear in
+    src/data/index.ts.
+    """
+    return int(last_month[:4]) - 1
+
+
+def month_end(month: str) -> date:
+    """Last day of a "YYYY-MM" month."""
+    year, mon = int(month[:4]), int(month[5:7])
+    return date(year, mon, calendar.monthrange(year, mon)[1])
+
+
+def last_12_months(last_month: str) -> tuple[date, date]:
+    """First and last day of the 12 most recent complete calendar months.
+
+    Each source month is a whole month's trip file, so the data's last month
+    counts as complete and ends the window. The window never starts before
+    TEST_SPLIT: it is a slice of the holdout.
+    """
+    year, mon = int(last_month[:4]), int(last_month[5:7])
+    start_year, start_mon = (year, mon - 11) if mon == 12 else (year - 1, mon + 1)
+    return max(date(start_year, start_mon, 1), TEST_SPLIT), month_end(last_month)
+
+
+def scoring_plan(days: list[date], last_month: str) -> list[dict]:
+    """Which days each yearly model trains on, and which days it scores.
+
+    One model per training cutoff, from the year before TEST_SPLIT through
+    last_complete_year(last_month). The model trained on every day up to the
+    end of cutoff year C scores the days of year C + 1 and nothing else, so no
+    day is scored by a model that saw it, and an incomplete year is never
+    trained on. Returns [{"year", "train": [indices], "score": [indices]}].
+    """
+    if (TEST_SPLIT.month, TEST_SPLIT.day) != (1, 1):
+        raise ValueError("TEST_SPLIT must be a January 1: the holdout is graded in whole years")
+    end = month_end(last_month)
+    plan = []
+    for cutoff in range(TEST_SPLIT.year - 1, last_complete_year(last_month) + 1):
+        train = [i for i, d in enumerate(days) if d.year <= cutoff]
+        score = [i for i, d in enumerate(days) if d.year == cutoff + 1 and d <= end]
+        if not train:
+            raise ValueError(f"no training days through {cutoff}")
+        if score:
+            plan.append({"year": cutoff + 1, "train": train, "score": score})
+    return plan
+
+
+def day_type_key(day: date) -> tuple[int, bool]:
+    """(month, is weekend): the cell both yardsticks average over."""
+    return (day.month, day.weekday() >= 5)
+
+
+def yardstick_tables(
+    days: list[date], y: np.ndarray, train: list[int], year: int
+) -> tuple[dict, dict]:
+    """The two yardsticks for scored year `year`, from its training days only.
+
+    multi-year average: mean daily trips per (month, weekday/weekend) over
+    every training day, the same days that year's model was fit on.
+    same month last year: the same mean over the training days of year - 1.
+    """
+    every: dict[tuple[int, bool], list[float]] = {}
+    last: dict[tuple[int, bool], list[float]] = {}
+    for i in train:
+        key = day_type_key(days[i])
+        every.setdefault(key, []).append(float(y[i]))
+        if days[i].year == year - 1:
+            last.setdefault(key, []).append(float(y[i]))
+    return (
+        {k: float(np.mean(v)) for k, v in every.items()},
+        {k: float(np.mean(v)) for k, v in last.items()},
+    )
+
+
+def _lookup(table: dict, day: date, name: str) -> float:
+    key = day_type_key(day)
+    if key not in table:
+        raise ValueError(f"{name} has no training days for {key}, needed by {day}")
+    return table[key]
+
+
+def rolling_yearly_eval(
+    days: list[date],
+    X: np.ndarray,
+    y: np.ndarray,
+    last_month: str,
+    make_model: Callable[[], object] = new_model,
+) -> dict:
+    """Fit one model per scored year and score it, with both yardsticks.
+
+    Returns per-year records ("years") and arrays aligned with `days`: the
+    model's prediction ("pred"), the multi-year average ("average") and the
+    same-month-last-year value ("lastYear"), NaN on days nothing scored.
+    """
+    pred = np.full(len(days), np.nan)
+    average = np.full(len(days), np.nan)
+    last_year = np.full(len(days), np.nan)
+    years = []
+    for step in scoring_plan(days, last_month):
+        train, score = step["train"], step["score"]
+        model = make_model()
+        model.fit(X[train], y[train])
+        pred[score] = model.predict(X[score])
+        every, last = yardstick_tables(days, y, train, step["year"])
+        average[score] = [_lookup(every, days[i], "multi-year average") for i in score]
+        last_year[score] = [_lookup(last, days[i], "same month last year") for i in score]
+        years.append({
+            "year": step["year"],
+            "trainRange": f"{days[train[0]]} to {days[train[-1]]}",
+            "nTrain": len(train),
+            "scoredRange": f"{days[score[0]]} to {days[score[-1]]}",
+            "nScored": len(score),
+        })
+    return {"years": years, "pred": pred, "average": average, "lastYear": last_year}
+
+
+def score_window(
+    days: list[date], y: np.ndarray, result: dict, start: date, end: date
+) -> dict:
+    """Model and yardstick scores over the scored days between start and end.
+
+    mae: mean absolute error, the average size of a miss in trips a day.
+    bias: mean of (predicted - actual); positive means the model runs high.
+    """
+    mask = np.array([start <= d <= end for d in days]) & ~np.isnan(result["pred"])
+    actual, pred = y[mask], result["pred"][mask]
+    return {
+        "range": f"{start} to {end}",
+        "n": int(mask.sum()),
+        "model": {
+            "mae": round(float(mean_absolute_error(actual, pred))),
+            "r2": round(float(r2_score(actual, pred)), 3),
+            "bias": round(float(np.mean(pred - actual))),
+        },
+        "yardsticks": {
+            "multiYearAverage": {
+                "mae": round(float(mean_absolute_error(actual, result["average"][mask])))
+            },
+            "sameMonthLastYear": {
+                "mae": round(float(mean_absolute_error(actual, result["lastYear"][mask])))
+            },
+        },
+    }
 
 
 def nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
@@ -101,13 +280,15 @@ def load_pm25() -> dict[date, float]:
     return {d: sum(v) / len(v) for d, v in agg.items() if len(v) >= 18}
 
 
-def evaluate_pm25(weather, trips, holidays) -> int:
+def evaluate_pm25(weather, trips, holidays, last_month: str) -> int:
     """Spec 045 model gate: does daily-mean PM2.5 earn a place in FEATURES?
 
     Both models are fit on the SAME day pool (days with weather AND PM2.5) so
-    the comparison is fair; the committed card's thresholds are printed for
-    context. This run writes nothing; the gate decision is recorded in the
-    spec and, only if it passes, FEATURES changes in a follow-up.
+    the comparison is fair, and graded the same way as the published card
+    (one model per scored year, trained on the years before it); the
+    committed card's holdout scores are printed for context. This run writes
+    nothing; the gate decision is recorded in the spec and, only if it
+    passes, FEATURES changes in a follow-up.
     """
     pm25 = load_pm25()
     days = sorted(d for d in trips if d in weather and d in pm25)
@@ -119,40 +300,42 @@ def evaluate_pm25(weather, trips, holidays) -> int:
         [featurize(d, *weather[d], holidays) + [pm25[d]] for d in days]
     )
     y = np.array([trips[d] for d in days])
-    train = np.array([d < TEST_SPLIT for d in days])
 
     results = {}
+    n_scored = 0
     for label, X, mono in (
         ("base", X_base, MONOTONIC),
         ("base+pm25", X_pm, MONOTONIC + [0]),
     ):
-        model = HistGradientBoostingRegressor(
-            monotonic_cst=mono, random_state=42, max_iter=300
+        result = rolling_yearly_eval(
+            days, X, y, last_month, make_model=lambda mono=mono: new_model(mono)
         )
-        model.fit(X[train], y[train])
-        pred = model.predict(X[~train])
+        scored = ~np.isnan(result["pred"])
+        n_scored = int(scored.sum())
         results[label] = {
-            "testMae": round(float(mean_absolute_error(y[~train], pred))),
-            "testR2": round(float(r2_score(y[~train], pred)), 3),
+            "mae": round(float(mean_absolute_error(y[scored], result["pred"][scored]))),
+            "r2": round(float(r2_score(y[scored], result["pred"][scored])), 3),
         }
-    committed = json.loads(OUT.read_text())["modelCard"]
+    committed = json.loads(OUT.read_text())["modelCard"]["evaluation"]["holdout"]["model"]
     print(json.dumps({
-        "dayPool": {"n": len(days), "nTest": int((~train).sum())},
+        "dayPool": {"n": len(days), "nScored": n_scored},
         "restrictedPool": results,
-        "committedCard": {
-            "testMae": committed["testMae"],
-            "testR2": committed["testR2"],
-        },
+        "committedCard": {"mae": committed["mae"], "r2": committed["r2"]},
         "gate": "ship pm25 only if base+pm25 beats base on this pool AND meets "
                 "the committed thresholds",
     }, indent=2))
     return 0
 
 
-def load_daily_trips(con) -> dict[date, int]:
-    last_month = con.execute(
+def load_last_month(con) -> str:
+    """The data's last source month, "YYYY-MM" (the 2017 workbook is "2017")."""
+    return con.execute(
         "SELECT max(source_period) FROM fact_trips WHERE source_period <> '2017'"
     ).fetchone()[0]
+
+
+def load_daily_trips(con) -> dict[date, int]:
+    last_month = load_last_month(con)
     rows = con.execute(
         f"""SELECT date_key, count(*) FROM fact_trips f
             LEFT JOIN dim_membership m USING (membership_raw)
@@ -195,12 +378,15 @@ def main() -> int:
     for year in range(2017, max(d.year for d in trips) + 1):
         holidays |= bc_holidays(year)
 
+    last_month = load_last_month(con)
     if args.evaluate_pm25:
-        return evaluate_pm25(weather, trips, holidays)
+        return evaluate_pm25(weather, trips, holidays, last_month)
 
     days = sorted(d for d in trips if d in weather)
 
-    # Compute dropped-days breakdown: days in trips that lack an EC weather record.
+    # Dropped-days breakdown: trip days with no usable EC weather record.
+    # load_weather keeps a day only when it has BOTH a mean temperature and a
+    # precipitation total, so a day is dropped when either is missing.
     trip_days = set(trips.keys())
     weather_days = set(weather.keys())
     no_weather = sorted(d for d in trip_days if d not in weather_days)
@@ -212,78 +398,71 @@ def main() -> int:
     by_year: dict[int, int] = {}
     for d in dropped_days_list:
         by_year[d.year] = by_year.get(d.year, 0) + 1
-    # Split by the train/test boundary: training-window = before TEST_SPLIT
-    dropped_train = sum(1 for d in dropped_days_list if d < TEST_SPLIT)
-    dropped_holdout = sum(1 for d in dropped_days_list if d >= TEST_SPLIT)
+    # Split at the holdout start: before it, days only ever trained on; from
+    # it on, days that are scored (and later trained on for the next year).
+    dropped_before = sum(1 for d in dropped_days_list if d < TEST_SPLIT)
+    dropped_in = sum(1 for d in dropped_days_list if d >= TEST_SPLIT)
     if dropped_total:
         year_breakdown = ", ".join(f"{yr}: {cnt}" for yr, cnt in sorted(by_year.items()))
         print(
             f"Weather model: dropped {dropped_total} days lacking EC weather "
-            f"({len(no_weather)} no weather record, "
-            f"{len(missing_precip)} missing precip). "
-            f"{dropped_train} training-window days (before {TEST_SPLIT}), "
-            f"{dropped_holdout} holdout/evaluation days. "
-            f"Per year — {year_breakdown}.",
+            f"({len(no_weather)} missing temperature or precipitation, "
+            f"{len(missing_precip)} NaN precip). "
+            f"{dropped_before} before the holdout ({TEST_SPLIT}), "
+            f"{dropped_in} in it. "
+            f"Per year: {year_breakdown}.",
             file=sys.stderr,
         )
 
     X = np.array([featurize(d, *weather[d], holidays) for d in days])
     y = np.array([trips[d] for d in days])
-    train_mask = np.array([d < TEST_SPLIT for d in days])
 
-    model = HistGradientBoostingRegressor(
-        monotonic_cst=MONOTONIC, random_state=42, max_iter=300
-    )
-    # Evaluation model: fit on 2017-2024, scored on unseen 2025+ days. These
-    # are the honest generalization numbers reported in the card.
-    eval_model = HistGradientBoostingRegressor(
-        monotonic_cst=MONOTONIC, random_state=42, max_iter=300
-    )
-    eval_model.fit(X[train_mask], y[train_mask])
+    # Graded forecast: one model per scored year, each trained only on the
+    # complete years before it (scoring_plan). These are the generalization
+    # numbers reported in the card.
+    result = rolling_yearly_eval(days, X, y, last_month)
+    # Each scored year also carries its own scores. The pooled holdout grows
+    # every year, so a poor later year could otherwise hide behind good
+    # earlier ones. Reported, not gated.
+    for row in result["years"]:
+        row["score"] = score_window(
+            days, y, result, date(row["year"], 1, 1), date(row["year"], 12, 31)
+        )
+    holdout = score_window(days, y, result, TEST_SPLIT, month_end(last_month))
+    window_start, window_end = last_12_months(last_month)
+    last_12 = score_window(days, y, result, window_start, window_end)
 
-    # Seasonal-naive baseline: train-period mean by (month, weekend-ness).
-    baseline_table: dict[tuple[int, bool], float] = {}
-    for d, target in zip(np.array(days)[train_mask], y[train_mask]):
-        key = (d.month, d.weekday() >= 5)
-        baseline_table.setdefault(key, [])  # type: ignore[arg-type]
-        baseline_table[key].append(target)  # type: ignore[union-attr]
-    baseline_means = {k: float(np.mean(v)) for k, v in baseline_table.items()}
-
-    test_days = np.array(days)[~train_mask]
-    y_test = y[~train_mask]
-    pred_test = eval_model.predict(X[~train_mask])
-    baseline_test = np.array(
-        [baseline_means[(d.month, d.weekday() >= 5)] for d in test_days]
-    )
-
-    # Grid model: refit on ALL available data so the widget reflects the most
-    # recent demand level, not a frozen training-cutoff year. Anchored at the
-    # last COMPLETE calendar year, stated in the card and the UI.
-    grid_model = model
+    # Grid model: a separate refit on ALL available data so the widget reflects
+    # the most recent demand level. It scores no days. Its year counter is set
+    # to the last complete year, by the same rule as the grading.
+    grid_model = new_model()
     grid_model.fit(X, y)
-    last_full_year = max(d.year for d in days if date(d.year, 12, 31) <= days[-1])
-    year_index = last_full_year - 2017
+    reference_year = last_complete_year(last_month)
+    year_index = reference_year - 2017
 
     card = {
         "station": "Vancouver Harbour CS, based on Environment and Climate Change Canada data",
         "features": FEATURES,
         "constraint": "precipitation is monotonic non-increasing",
-        "trainRange": f"{days[0]} to {TEST_SPLIT - timedelta(days=1)}",
-        "testRange": f"{TEST_SPLIT} to {days[-1]}",
-        "nTrain": int(train_mask.sum()),
-        "nTest": int((~train_mask).sum()),
-        "testMae": round(float(mean_absolute_error(y_test, pred_test))),
-        "baselineMae": round(float(mean_absolute_error(y_test, baseline_test))),
-        "testR2": round(float(r2_score(y_test, pred_test)), 3),
-        "gridReferenceYear": last_full_year,
+        # How the forecast is graded (spec 053). Each entry of `years` is one
+        # model: trained on trainRange, scoring scoredRange and nothing else.
+        "evaluation": {
+            "holdoutStart": str(TEST_SPLIT),
+            "lastMonth": last_month,
+            "lastCompleteYear": last_complete_year(last_month),
+            "years": result["years"],
+            "holdout": holdout,
+            "last12Months": last_12,
+        },
+        "gridReferenceYear": reference_year,
         "gridFitRange": f"{days[0]} to {days[-1]}",
-        # Days dropped from the day pool for lacking an EC weather record, broken
-        # down by the train/test split so the model card can distinguish which
-        # window is affected. perYear counts are sorted ascending by year.
+        # Days dropped from the day pool for lacking EC temperature or
+        # precipitation, split at the holdout start. perYear counts are
+        # sorted ascending by year.
         "droppedDays": {
             "total": dropped_total,
-            "trainingWindow": dropped_train,
-            "holdoutWindow": dropped_holdout,
+            "beforeHoldout": dropped_before,
+            "inHoldout": dropped_in,
             "perYear": {str(yr): cnt for yr, cnt in sorted(by_year.items())},
         },
     }

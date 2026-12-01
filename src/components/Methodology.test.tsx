@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { Methodology } from "@/components/Methodology";
-import { airquality, crashContext, sourceSpanLabel } from "@/data";
+import { airquality, crashContext, forecast, sourceSpanLabel } from "@/data";
 import { meta } from "@/data";
 
 describe("Methodology", () => {
@@ -78,6 +78,39 @@ describe("Methodology", () => {
         new RegExp(`verified\\s+readings through ${airquality.verifiedThrough.slice(0, 4)}`),
       ),
     ).toBeInTheDocument();
+  });
+
+  it("describes the forecast's inputs, grading rule and dropped days from the artifact", () => {
+    const { container } = render(<Methodology />);
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    const card = forecast.modelCard;
+    const ev = card.evaluation;
+
+    // every model input is named (the month takes two of them)
+    expect(text).toContain(
+      `over ${card.features.length} inputs: day of week, a weekend flag, the month`,
+    );
+    expect(text).toContain("a year counter, and a BC-holiday flag");
+    // the fixed complete-year rule, stated with the artifact's own years
+    expect(text).toContain(
+      "the last complete year is the one before the year of the data's last month",
+    );
+    expect(text).toContain(
+      `${ev.lastCompleteYear} is the last complete year and ${ev.lastCompleteYear + 1} joins training once the data reaches January ${ev.lastCompleteYear + 2}`,
+    );
+    expect(text).toContain("Its average miss must be smaller than both over all scored days before it ships.");
+    expect(text).toContain("given each day's recorded temperature and rain");
+    // the page owns up to the rule having changed, and why
+    expect(text).toContain("This rule replaced an earlier one in December 2026.");
+    expect(text).toContain("it is not a pass or fail test");
+    expect(text).not.toMatch(/seasonal-naive/);
+    // days drop for missing temperature OR precipitation, so it says weather
+    expect(text).toContain(
+      `leaves out ${card.droppedDays.total.toLocaleString("en-CA")} days lacking Environment Canada weather`,
+    );
+    expect(text).toContain(
+      `${card.droppedDays.beforeHoldout} before ${ev.holdoutStart.slice(0, 4)} (${card.droppedDays.perYear["2020"]} of them in 2020)`,
+    );
   });
 
   it("renders the crash context section with its radius sensitivity", () => {
