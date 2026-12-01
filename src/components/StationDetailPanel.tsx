@@ -1,5 +1,6 @@
 import { MiniTrendChart } from "@/components/charts/MiniTrendChart";
-import { crashContext, stationsArtifact } from "@/data";
+import { crashContext } from "@/data";
+import { stationsArtifact } from "@/data/stations";
 import type { MobiStation } from "@/types";
 import { Progress } from "@/components/ui/progress";
 

@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MapSkeleton } from "@/components/Skeletons";
 import { useTheme, type Theme } from "@/lib/theme";
-import { DOCKED_TRANSIT_RADIUS_M, stationsArtifact, transitCoverage } from "@/data";
+import { DOCKED_TRANSIT_RADIUS_M, stationsArtifact, transitCoverage } from "@/data/stations";
 
 type ColorMode = "score" | "leisure" | "coverage";
 
@@ -473,7 +473,7 @@ export default function InteractiveMap({
       {loaded && (
         <div
           aria-label={`Map legend: dot size reflects trip volume. ${legendLabel}.`}
-          className="pointer-events-none absolute bottom-8 left-3 rounded-lg border border-border bg-background/90 px-3 py-2 backdrop-blur-sm"
+          className="pointer-events-none absolute bottom-8 left-3 rounded-lg border border-border bg-background/95 px-3 py-2"
         >
           {colorMode === "coverage" ? (
             <>

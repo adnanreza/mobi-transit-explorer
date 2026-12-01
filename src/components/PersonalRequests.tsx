@@ -1,10 +1,5 @@
-import {
-  lastCompleteYear,
-  meta,
-  stationsArtifact,
-  transitCoverage,
-  yearly,
-} from "@/data";
+import { lastCompleteYear, meta, yearly } from "@/data";
+import { stationsArtifact, transitCoverage } from "@/data/stations";
 
 // The rider's counterpart to the Signals section: three asks that are
 // personal, not rule-derived — and labelled that way. The annotations still

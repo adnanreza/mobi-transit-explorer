@@ -25,6 +25,19 @@
     --input: 206 9% 85%;
     --ring: 205 74% 38%;
     --radius: 0.5rem;
+    /* Chart palette: near-monochrome ink with the one accent. Charts read
+       these directly, so a theme flip recolours them with no redraw. */
+    --chart-blue: #196ea9;
+    --chart-blue-soft: rgb(25 110 169 / 0.1);
+    --chart-ink: #090e11;
+    --chart-gray: #d4d8db;
+    --chart-gray-strong: #94999d;
+    --chart-gray-soft: rgb(148 153 157 / 0.08);
+    --chart-faint: #e2e5e8;
+    --chart-grid: rgb(148 153 157 / 0.16);
+    --chart-label: #636a6f;
+    --chart-tip-bg: #f1f4f6;
+    --chart-tip-border: #d4d8db;
     color-scheme: light;
   }
 
@@ -46,6 +59,17 @@
     --rule-2: 0 0% 13%; /* rule-2 #222222 */
     --input: 0 0% 18%;
     --ring: 207 66% 62%;
+    --chart-blue: #5fa5de;
+    --chart-blue-soft: rgb(95 165 222 / 0.12);
+    --chart-ink: #ededed;
+    --chart-gray: #454545;
+    --chart-gray-strong: #959595;
+    --chart-gray-soft: rgb(149 149 149 / 0.08);
+    --chart-faint: #2e2e2e;
+    --chart-grid: rgb(237 237 237 / 0.08);
+    --chart-label: #959595;
+    --chart-tip-bg: #161616;
+    --chart-tip-border: #2e2e2e;
     color-scheme: dark;
   }
 
@@ -89,52 +113,32 @@
     @apply font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground;
   }
 
-  /* Reveal with cascading children: the wrapper observes visibility, CSS
-     handles the per-child delays. Delay caps at the seventh child so long
-     groups never accumulate seconds of wait. */
-  .reveal-stagger > * {
+  /* The one piece of scroll motion: a section fades in as it arrives. It is
+     visible by default; the hook marks it pending only when it starts below
+     the screen and an observer is watching (see useScrollReveal). */
+  .reveal {
+    transition: opacity 300ms ease-out;
+  }
+  .reveal[data-reveal="pending"] {
     opacity: 0;
-    transform: translateY(12px);
-    transition:
-      opacity 650ms cubic-bezier(0.22, 0.61, 0.36, 1),
-      transform 650ms cubic-bezier(0.22, 0.61, 0.36, 1);
-  }
-  .reveal-stagger > :nth-child(2) {
-    transition-delay: var(--stagger-step, 70ms);
-  }
-  .reveal-stagger > :nth-child(3) {
-    transition-delay: calc(var(--stagger-step, 70ms) * 2);
-  }
-  .reveal-stagger > :nth-child(4) {
-    transition-delay: calc(var(--stagger-step, 70ms) * 3);
-  }
-  .reveal-stagger > :nth-child(5) {
-    transition-delay: calc(var(--stagger-step, 70ms) * 4);
-  }
-  .reveal-stagger > :nth-child(6) {
-    transition-delay: calc(var(--stagger-step, 70ms) * 5);
-  }
-  .reveal-stagger > :nth-child(n + 7) {
-    transition-delay: calc(var(--stagger-step, 70ms) * 6);
-  }
-  .reveal-stagger[data-visible="true"] > * {
-    opacity: 1;
-    transform: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .reveal-stagger > * {
-      opacity: 1;
-      transform: none;
+    .reveal {
       transition: none;
+    }
+    .reveal[data-reveal="pending"] {
+      opacity: 1;
     }
   }
 
-  /* Skeleton loaders pulse to signal activity; that pulse is decorative, so
-     hold them still for viewers who ask for reduced motion. */
-  @media (prefers-reduced-motion: reduce) {
-    .animate-pulse {
-      animation: none;
+  /* Paper has no scroll to bring a section in, and no time for a fade. */
+  @media print {
+    .reveal {
+      transition: none;
+    }
+    .reveal[data-reveal="pending"] {
+      opacity: 1;
     }
   }
 }

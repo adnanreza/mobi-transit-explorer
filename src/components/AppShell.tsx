@@ -98,7 +98,7 @@ export function AppShell({ children, navItems, className }: AppShellProps) {
       </a>
       <header
         ref={headerRef}
-        className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-sm"
+        className="sticky top-0 z-20 border-b border-border bg-background"
       >
         <div className="container flex h-14 items-center justify-between gap-3">
           <div className="flex min-w-0 items-baseline gap-3">

@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Explorer } from "@/components/Explorer";
-import { lastCompleteYear, meta, stationsAll, stationsArtifact } from "@/data";
+import { lastCompleteYear, meta } from "@/data";
+import { stationsAll, stationsArtifact } from "@/data/stations";
 
 // Explorer lazy-loads the map and a cold maplibre-gl transform can take
 // seconds; in production a skeleton covers that window by design. findBy's
