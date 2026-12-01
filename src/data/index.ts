@@ -60,6 +60,13 @@ export function monthYearLabel(month: string): string {
   return `${name} ${month.slice(0, 4)}`;
 }
 
+/** "2026-07-08" -> "July 8, 2026". Formatted from the string, never through
+ * Date(): an ISO date parsed as UTC can render as the previous day in
+ * Vancouver. */
+export function longDate(iso: string): string {
+  return `${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
+}
+
 /** "2025-11-01 to 2026-10-31" -> "November 2025 to October 2026" */
 export function monthRangeLabel(range: string): string {
   const [from, to] = range.split(" to ");
@@ -111,7 +118,78 @@ export const sourceSpanYearsLabel = sourceSpanLabel.replace(" and a half", "");
 export const sourceSpanYearsTitle =
   sourceSpanYearsLabel[0].toUpperCase() + sourceSpanYearsLabel.slice(1);
 
+// --- the station list (spec 054)
+// Sentences the methodology prints about Mobi's station list. Each takes the
+// meta artifact whole and is tested on fixed inputs (none, one, several), so
+// the wording is checked rather than mirrored and the component only places
+// them.
+
+const formatCount = (value: number) => value.toLocaleString("en-CA");
+
+/** "A, B and C" */
+export function listPhrase(items: string[]): string {
+  return items.length <= 1
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** How many stations on the map Mobi no longer lists, and the date of the
+ * newest copy of Mobi's list the pipeline holds (stationList.asOf). */
+export function offListSentence(m: Meta): string {
+  const { activeStations, listedStations } = m.totals;
+  const off = activeStations - listedStations;
+  const asOf = longDate(m.stationList.asOf);
+  const listed = formatCount(listedStations);
+  if (off <= 0) return `None is shown that way today. All ${listed} are on Mobi's list as of ${asOf}.`;
+  const shown =
+    off === 1 ? "Today 1 station is shown that way." : `Today ${formatCount(off)} stations are shown that way.`;
+  const rest =
+    listedStations === 1
+      ? `The other 1 is on Mobi's list as of ${asOf}.`
+      : `The other ${listed} are on Mobi's list as of ${asOf}.`;
+  return `${shown} ${rest}`;
+}
+
+/** How many of the stations ever seen in the trip files the map shows, and
+ * why the rest are not on it. */
+export function mapCountSentence(m: Meta): string {
+  const { activeStations: shown, stationsEverSeen: ever } = m.totals;
+  const rest = ever - shown;
+  if (rest <= 0) return `The map shows all ${formatCount(ever)} stations ever seen in the trip files.`;
+  const why =
+    rest === 1
+      ? "The other one either has no trips in the last 12 months or has no known location."
+      : "The rest either have no trips in the last 12 months or have no known location.";
+  return `The map shows ${formatCount(shown)} of the ${formatCount(ever)} stations ever seen in the trip files. ${why}`;
+}
+
+/** The stations with recent trips that nothing locates, by name; null when
+ * there are none. */
+export function cannotPlaceSentence(m: Meta): string | null {
+  const names = m.stationList.cannotPlace.map((s) => s.name);
+  if (names.length === 0) return null;
+  const subject =
+    names.length === 1
+      ? "1 station with trips in the last 12 months has no known location and stays off the map"
+      : `${formatCount(names.length)} stations with trips in the last 12 months have no known location and stay off the map`;
+  return `${subject}: ${listPhrase(names)}. No location is estimated.`;
+}
+
 // --- overview metrics
+
+/** The Active stations caption (spec 054). The count includes stations Mobi
+ * has dropped from its list but riders used in the last 12 months. */
+export function activeStationsCaption(active: number, listed: number): string {
+  const rule = "Stations with trips in the last 12 months and a known location.";
+  const off = active - listed;
+  if (off <= 0) return `${rule} All are on Mobi's current list.`;
+  // The count on Mobi's list is in the caption itself: the card's context
+  // line has not been drawn since the cards lost their footers.
+  const onList = `${listed} are on Mobi's current list.`;
+  return off === 1
+    ? `${rule} ${onList} 1 is not, and is shown where Mobi last listed it.`
+    : `${rule} ${onList} ${off} are not, and are shown where Mobi last listed them.`;
+}
 
 export const overviewMetrics: OverviewMetric[] = [
   {
@@ -134,8 +212,8 @@ export const overviewMetrics: OverviewMetric[] = [
     id: "active-stations",
     label: "Active stations",
     value: String(meta.totals.activeStations),
-    caption: "Stations with trips in the last six months and GBFS coordinates.",
-    context: "GBFS-matched",
+    caption: activeStationsCaption(meta.totals.activeStations, meta.totals.listedStations),
+    context: `${meta.totals.listedStations} on Mobi's current list`,
   },
   {
     id: "ebike-share",

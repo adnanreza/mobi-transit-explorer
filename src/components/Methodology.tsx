@@ -1,16 +1,24 @@
 import { PipelineDiagram } from "@/components/PipelineDiagram";
 import {
   airquality,
+  cannotPlaceSentence,
   crashContext,
   forecast,
+  mapCountSentence,
   meta,
   monthYearLabel,
+  offListSentence,
   sourceSpanLabel,
   sourceSpanYearsLabel,
   windowLabel,
 } from "@/data";
 
 const formatNumber = (value: number) => value.toLocaleString("en-CA");
+
+// Spec 054: stations on the map that Mobi no longer lists, and stations with
+// recent trips that nothing locates. The sentences live in @/data, where
+// they are tested on fixed inputs.
+const cannotPlace = cannotPlaceSentence(meta);
 
 const { evaluation, droppedDays } = forecast.modelCard;
 const holdoutYear = Number(evaluation.holdoutStart.slice(0, 4));
@@ -44,9 +52,17 @@ export function Methodology() {
           License Agreement. Timestamps are rounded to the nearest hour for
           rider privacy, accounts are anonymized, and Mobi's own rebalancing
           trips are removed before publication. I add two open sources:
-          Mobi's GBFS feed for live station coordinates and capacity, and City
+          Mobi's GBFS feed for station coordinates and capacity, and City
           of Vancouver Open Data for rapid-transit locations and the shoreline
           (Open Government Licence – Vancouver).
+        </p>
+        <p className="mt-4">
+          Mobi's feed lists only the stations it runs today. When Mobi takes a
+          station off the list, for a season or for good, its location goes
+          with it. So the pipeline keeps the last listed location of every
+          station it has seen on that list. A station Mobi drops stays on the
+          map as an open circle at that spot until the data runs 12 months
+          past its last trip. {offListSentence(meta)}
         </p>
       </Section>
 
@@ -350,9 +366,10 @@ export function Methodology() {
           </li>
           <li>No demographics and no routes. Distances are per-bike odometer readings.</li>
           <li>
-            Retired stations keep their trips but have no public coordinates,
-            so geographic views cover {formatNumber(meta.totals.activeStations)}{" "}
-            active stations, not all 312 ever seen.
+            Stations that left Mobi's list before this project began keeping it
+            have no known location. Their trips still count in the totals.{" "}
+            {mapCountSentence(meta)}
+            {cannotPlace && ` ${cannotPlace}`}
           </li>
           <li>
             Temperature correlates with season and daylight; the weather chart

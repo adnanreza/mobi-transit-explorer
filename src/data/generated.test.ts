@@ -3,24 +3,33 @@
 // before anything renders wrong.
 
 import {
+  activeStationsCaption,
   airquality,
+  cannotPlaceSentence,
   crashContext,
   ebike,
   forecast,
   generatedOpportunities,
   hourly,
   lastCompleteYear,
+  listPhrase,
+  longDate,
+  mapCountSentence,
   meta,
   monthly,
+  offListSentence,
   overviewMetrics,
   seasonality,
   spanPhrase,
   weather,
   yearly,
 } from "@/data";
+import type { GeneratedStation, Meta, TransitStation } from "@/data/contracts";
 import {
+  computeTransitCoverage,
   flows,
   opportunities,
+  southernmostDocks,
   stations,
   stationsAll,
   stationsArtifact,
@@ -28,6 +37,120 @@ import {
   transitNodes,
 } from "@/data/stations";
 import { VIEW_H, VIEW_W } from "@/lib/projection";
+
+// A meta artifact with fixed station counts. Every date field differs, so a
+// sentence that read its "as of" date from the wrong one would show it.
+function metaWith(
+  active: number,
+  listed: number,
+  everSeen: number,
+  cannotPlace: string[] = [],
+): Meta {
+  return {
+    ...meta,
+    generatedAt: "2031-09-09",
+    sourceWindow: { firstMonth: "2017-01", lastMonth: "2031-08" },
+    totals: { ...meta.totals, activeStations: active, listedStations: listed, stationsEverSeen: everSeen },
+    stationList: {
+      asOf: "2031-03-04",
+      cannotPlace: cannotPlace.map((name, i) => ({ id: `90${i}0`, name, trips: 10 - i })),
+    },
+  };
+}
+
+describe("station-list sentences on fixed inputs (spec 054)", () => {
+  it("counts the stations Mobi dropped, with the date of Mobi's list", () => {
+    expect(offListSentence(metaWith(265, 262, 315))).toBe(
+      "Today 3 stations are shown that way. The other 262 are on Mobi's list as of March 4, 2031.",
+    );
+    expect(offListSentence(metaWith(263, 262, 315))).toBe(
+      "Today 1 station is shown that way. The other 262 are on Mobi's list as of March 4, 2031.",
+    );
+    expect(offListSentence(metaWith(262, 262, 315))).toBe(
+      "None is shown that way today. All 262 are on Mobi's list as of March 4, 2031.",
+    );
+    expect(offListSentence(metaWith(1262, 1000, 1315))).toBe(
+      "Today 262 stations are shown that way. The other 1,000 are on Mobi's list as of March 4, 2031.",
+    );
+  });
+
+  it("says how many of the stations ever seen the map shows, and why not the rest", () => {
+    expect(mapCountSentence(metaWith(265, 262, 315))).toBe(
+      "The map shows 265 of the 315 stations ever seen in the trip files. " +
+        "The rest either have no trips in the last 12 months or have no known location.",
+    );
+    expect(mapCountSentence(metaWith(314, 262, 315))).toBe(
+      "The map shows 314 of the 315 stations ever seen in the trip files. " +
+        "The other one either has no trips in the last 12 months or has no known location.",
+    );
+    expect(mapCountSentence(metaWith(315, 262, 315))).toBe(
+      "The map shows all 315 stations ever seen in the trip files.",
+    );
+  });
+
+  it("names the stations it cannot place, in the right number", () => {
+    expect(cannotPlaceSentence(metaWith(265, 262, 315))).toBeNull();
+    expect(cannotPlaceSentence(metaWith(265, 262, 315, ["Spare Valet Station"]))).toBe(
+      "1 station with trips in the last 12 months has no known location and stays off the map: " +
+        "Spare Valet Station. No location is estimated.",
+    );
+    expect(cannotPlaceSentence(metaWith(265, 262, 315, ["A", "B", "C"]))).toBe(
+      "3 stations with trips in the last 12 months have no known location and stay off the map: " +
+        "A, B and C. No location is estimated.",
+    );
+    expect(listPhrase([])).toBe("");
+    expect(listPhrase(["A"])).toBe("A");
+    expect(listPhrase(["A", "B"])).toBe("A and B");
+  });
+});
+
+// Minimal stations for the coverage and southernmost-dock rules.
+function dock(id: string, lat: number, lon: number, offList = false): GeneratedStation {
+  const base = stationsArtifact.stations[0];
+  return {
+    ...base,
+    id,
+    name: `Dock ${id}`,
+    lat,
+    lon,
+    ...(offList
+      ? { offList: { lastListed: "2026-07-21", missingSince: "2026-11-30", lastTrip: "2026-09-30" } }
+      : { offList: undefined }),
+  };
+}
+
+describe("a station Mobi dropped is not a dock today (spec 054)", () => {
+  // Broadway-City Hall; one dock about 200 m north of it that Mobi has
+  // dropped, and the nearest listed dock about 1.1 km north.
+  const transit: TransitStation[] = [
+    { name: "Broadway - City Hall", line: "Canada Line", area: null, lat: 49.2629, lon: -123.1149 },
+  ];
+
+  it("transit coverage measures to the docks Mobi lists", () => {
+    const near = dock("9001", 49.2647, -123.1149, true);
+    const far = dock("9002", 49.2728, -123.1149);
+    const [row] = computeTransitCoverage(transit, [near, far]);
+    expect(row.name).toBe("Broadway - City Hall");
+    expect(row.nearestDockM).toBeGreaterThan(1000);
+    // listed, the near dock would count
+    const [listed] = computeTransitCoverage(transit, [{ ...near, offList: undefined }, far]);
+    expect(listed.nearestDockM).toBeLessThan(250);
+  });
+
+  it("the southernmost docks are docks Mobi lists", () => {
+    const docks = [
+      dock("9001", 49.2100, -123.10, true), // the southernmost, but dropped
+      dock("9002", 49.2200, -123.10),
+      dock("9003", 49.2300, -123.10),
+      dock("9004", 49.2400, -123.10),
+    ];
+    expect(southernmostDocks(docks)).toEqual(["Dock 9002", "Dock 9003"]);
+    expect(southernmostDocks(docks.map((d) => ({ ...d, offList: undefined })))).toEqual([
+      "Dock 9001",
+      "Dock 9002",
+    ]);
+  });
+});
 
 describe("generated data contracts", () => {
   it("meta totals are sane", () => {
@@ -86,6 +209,80 @@ describe("generated data contracts", () => {
       );
       expect(Math.abs(recomputed - s.connector.score)).toBeLessThanOrEqual(1);
     }
+  });
+
+  it("stations Mobi dropped stay on the map with dates that make sense (spec 054)", () => {
+    const offList = stationsArtifact.stations.filter((s) => s.offList);
+    // the window the station statistics use: 12 months ending at lastMonth
+    const [y, m] = meta.sourceWindow.lastMonth.split("-").map(Number);
+    const windowStart = m === 12 ? `${y}-01` : `${y - 1}-${String(m + 1).padStart(2, "0")}`;
+    for (const s of offList) {
+      const o = s.offList!;
+      for (const d of [o.lastListed, o.missingSince, o.lastTrip]) {
+        expect(d).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      }
+      expect(o.missingSince > o.lastListed).toBe(true);
+      // still Mobi's list only as of the newest copy
+      expect(o.missingSince <= meta.stationList.asOf).toBe(true);
+      expect(o.lastTrip.slice(0, 7) >= windowStart).toBe(true);
+      expect(o.lastTrip.slice(0, 7) <= meta.sourceWindow.lastMonth).toBe(true);
+      // where Mobi last listed it, inside the service area
+      expect(s.lat).toBeGreaterThan(49.19);
+      expect(s.lat).toBeLessThan(49.32);
+      expect(s.lon).toBeGreaterThan(-123.27);
+      expect(s.lon).toBeLessThan(-123.02);
+      expect(s.trailing12.trips).toBeGreaterThan(0);
+    }
+    // a listed station carries nothing extra
+    for (const s of stationsArtifact.stations.filter((x) => !x.offList)) {
+      expect(Object.keys(s)).not.toContain("offList");
+    }
+  });
+
+  it("station counts in meta agree with the station artifact (spec 054)", () => {
+    const { totals, stationList } = meta;
+    expect(totals.activeStations).toBe(stationsArtifact.stations.length);
+    expect(totals.listedStations).toBe(
+      stationsArtifact.stations.filter((s) => !s.offList).length,
+    );
+    expect(totals.stationsEverSeen).toBeGreaterThanOrEqual(
+      totals.activeStations + stationList.cannotPlace.length,
+    );
+    const ids = new Set(stationsArtifact.stations.map((s) => s.id));
+    for (const s of stationList.cannotPlace) {
+      expect(ids.has(s.id)).toBe(false);
+      expect(s.name.length).toBeGreaterThan(0);
+      expect(s.trips).toBeGreaterThan(0);
+    }
+    expect(stationList.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("the Active stations card counts the map and says how many Mobi dropped", () => {
+    const card = overviewMetrics.find((metric) => metric.id === "active-stations")!;
+    const { activeStations, listedStations } = meta.totals;
+    expect(card.value).toBe(String(activeStations));
+    expect(card.caption).toBe(activeStationsCaption(activeStations, listedStations));
+    expect(card.context).toBe(`${listedStations} on Mobi's current list`);
+    const off = activeStations - listedStations;
+    if (off > 1) {
+      expect(card.caption).toContain(
+        `${listedStations} are on Mobi's current list. ${off} are not, and are shown where Mobi last listed them.`,
+      );
+    }
+    // fixed inputs, so the wording is tested rather than mirrored
+    expect(activeStationsCaption(265, 262)).toBe(
+      "Stations with trips in the last 12 months and a known location. " +
+        "262 are on Mobi's current list. 3 are not, and are shown where Mobi last listed them.",
+    );
+    expect(activeStationsCaption(263, 262)).toBe(
+      "Stations with trips in the last 12 months and a known location. " +
+        "262 are on Mobi's current list. 1 is not, and is shown where Mobi last listed it.",
+    );
+    expect(activeStationsCaption(262, 262)).toBe(
+      "Stations with trips in the last 12 months and a known location. " +
+        "All are on Mobi's current list.",
+    );
+    expect(longDate("2026-07-08")).toBe("July 8, 2026");
   });
 
   it("weather bands are ordered, ambient-plausible, and rise with temperature", () => {
@@ -227,6 +424,13 @@ describe("generated data contracts", () => {
       expect(s.y).toBeLessThanOrEqual(VIEW_H);
       expect(s.trend.length).toBeGreaterThan(0);
     }
+    // the adapter carries each station's list status and 12-month total as
+    // the artifact gives them (spec 054)
+    stationsArtifact.stations.forEach((raw, i) => {
+      expect(stationsAll[i].id).toBe(raw.id);
+      expect(stationsAll[i].offList).toEqual(raw.offList);
+      expect(stationsAll[i].trailing12Trips).toBe(raw.trailing12.trips);
+    });
     // 22 CoV platform rows collapse to 20 unique stations (Waterfront and
     // Commercial-Broadway appear once per line in the source)
     expect(transitNodes).toHaveLength(20);

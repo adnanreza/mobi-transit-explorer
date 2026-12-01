@@ -1,7 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { Methodology } from "@/components/Methodology";
-import { airquality, crashContext, forecast, sourceSpanLabel } from "@/data";
-import { meta } from "@/data";
+import {
+  airquality,
+  cannotPlaceSentence,
+  crashContext,
+  forecast,
+  mapCountSentence,
+  meta,
+  offListSentence,
+  sourceSpanLabel,
+} from "@/data";
 
 describe("Methodology", () => {
   it("renders the case-study sections", () => {
@@ -111,6 +119,27 @@ describe("Methodology", () => {
     expect(text).toContain(
       `${card.droppedDays.beforeHoldout} before ${ev.holdoutStart.slice(0, 4)} (${card.droppedDays.perYear["2020"]} of them in 2020)`,
     );
+  });
+
+  it("places the station-list sentences, whatever today's counts are", () => {
+    // The wording is tested on fixed inputs in generated.test.ts; this only
+    // checks the page uses those sentences with the real artifact.
+    const { container } = render(<Methodology />);
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+
+    expect(text).toContain(offListSentence(meta));
+    expect(text).toContain(mapCountSentence(meta));
+    const cannotPlace = cannotPlaceSentence(meta);
+    if (cannotPlace) expect(text).toContain(cannotPlace);
+    expect(text).not.toContain("312");
+    // The list is not called seasonal on one station's evidence, and a
+    // station leaves the map when the data, not the calendar, moves on.
+    expect(text).toContain(
+      "Mobi's feed lists only the stations it runs today. When Mobi takes a station off " +
+        "the list, for a season or for good, its location goes with it.",
+    );
+    expect(text).toContain("until the data runs 12 months past its last trip");
+    expect(text).not.toMatch(/in winter|12 months old/);
   });
 
   it("renders the crash context section with its radius sensitivity", () => {

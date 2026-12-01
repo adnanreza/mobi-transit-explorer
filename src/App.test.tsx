@@ -11,6 +11,20 @@ describe("App", () => {
     expect(screen.getByText(/A data product by Adnan Reza/)).toBeInTheDocument();
   });
 
+  it("describes the map as the overview counts it", () => {
+    // "Active" on the overview includes stations Mobi has dropped, so the
+    // map's description does not call only the listed ones active.
+    render(<App />);
+
+    expect(
+      screen.getByText(
+        "Every station with trips in the last 12 months. Open circles are stations Mobi " +
+          "has since dropped, shown where it last listed them. Explore trailing-12-month " +
+          "metrics and each station's transit connector profile.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("renders the title", () => {
     render(<App />);
 

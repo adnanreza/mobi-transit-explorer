@@ -3,7 +3,13 @@
 // Only sections below the first screen import this module, and App loads
 // those sections lazily, so none of it is in the bundle the hero waits on.
 
-import type { FlowsArtifact, GeneratedOpportunity, GeneratedStation, StationsArtifact } from "@/data/contracts";
+import type {
+  FlowsArtifact,
+  GeneratedOpportunity,
+  GeneratedStation,
+  StationsArtifact,
+  TransitStation,
+} from "@/data/contracts";
 import type {
   MobiStation,
   Opportunity,
@@ -51,21 +57,44 @@ export type TransitCoverageRow = {
   nearestDockM: number;
 };
 
-export const transitCoverage: TransitCoverageRow[] = (() => {
+/** Nearest dock to each rapid-transit station, farthest first. Only docks
+ * Mobi lists today count: a station Mobi has dropped stays on the map while
+ * its trips are recent (spec 054), but nobody can take a bike from it.
+ * Exported for its fixture tests. */
+export function computeTransitCoverage(
+  transit: TransitStation[],
+  docks: GeneratedStation[],
+): TransitCoverageRow[] {
+  const listed = docks.filter((s) => !s.offList);
   const seen = new Set<string>();
   const rows: TransitCoverageRow[] = [];
-  for (const t of stationsArtifact.transit) {
+  for (const t of transit) {
     if (seen.has(t.name)) continue;
     seen.add(t.name);
     let best = Infinity;
-    for (const s of stationsArtifact.stations) {
+    for (const s of listed) {
       const d = haversineM(t.lat, t.lon, s.lat, s.lon);
       if (d < best) best = d;
     }
     rows.push({ name: t.name, line: t.line, nearestDockM: Math.round(best) });
   }
   return rows.sort((a, b) => b.nearestDockM - a.nearestDockM);
-})();
+}
+
+export const transitCoverage: TransitCoverageRow[] = computeTransitCoverage(
+  stationsArtifact.transit,
+  stationsArtifact.stations,
+);
+
+/** Names of the southernmost docks Mobi lists today, southernmost first. A
+ * dropped station is not a dock today, wherever it sits. */
+export function southernmostDocks(docks: GeneratedStation[], count = 2): string[] {
+  return docks
+    .filter((s) => !s.offList)
+    .sort((a, b) => a.lat - b.lat)
+    .slice(0, count)
+    .map((s) => s.name);
+}
 
 // --- transit nodes
 
@@ -119,6 +148,8 @@ function toMobiStation(s: GeneratedStation): MobiStation {
     nearbyTransitNode: slug(s.nearestTransit.name),
     connectorScore: s.connector.score,
     monthlyTrips: Math.round(s.trailing12.trips / 12),
+    trailing12Trips: s.trailing12.trips,
+    ...(s.offList ? { offList: s.offList } : {}),
     // proximity index from real distance (0-100); panel copy is revised in 022
     tripsNearTransitPercentage: s.connector.components.transitProximity,
     ebikeShare,

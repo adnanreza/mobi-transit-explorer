@@ -328,6 +328,18 @@ def test_equity_reads_docks_only_from_the_frozen_snapshot():
     # download.py writes exactly the REFERENCE_SOURCES keys; the frozen key
     # must never join them or the monthly run would overwrite it.
     assert "equity_dock_snapshot" not in common.REFERENCE_SOURCES
+    # Spec 054: the station location record moves with every full run too
+    # (download.py merges each new feed copy into it), so the study must not
+    # read it either, whether through the module, its path constant, or the
+    # file name spelled out.
+    import station_locations
+
+    for _key, _field, path, _remedy in equity_catchments.INPUTS:
+        assert path != station_locations.RECORD, path
+    assert "station_locations" not in attributes | names
+    assert "RECORD" not in attributes | names
+    assert not any(station_locations.RECORD.name in s for s in strings)
+    assert not any("station_locations" in s for s in strings)
 
 
 def test_frozen_dock_snapshot_matches_its_manifest_checksum():
@@ -361,15 +373,27 @@ def test_artifact_dock_fields_come_from_the_frozen_snapshot(artifact):
 def test_download_reference_leaves_the_frozen_key_alone(tmp_path, monkeypatch):
     """The monthly GBFS refresh rewrites its own keys and nothing else."""
     import download
+    import station_locations
 
+    # Spec 054: an empty station list is now refused before it can reach the
+    # station record, so the fake feed lists one station, and the record it
+    # merges into is a scratch file, never the committed one.
     def fake_fetch(url, dest):
-        dest.write_text('{"data": {"stations": []}, "last_updated": 0}', encoding="utf-8")
+        dest.write_text(
+            '{"data": {"stations": [{"station_id": "0001", "name": "A", '
+            '"lat": 49.28, "lon": -123.12, "capacity": 10}]}, "last_updated": 1796091821}',
+            encoding="utf-8",
+        )
         return "unknown"
 
     monkeypatch.setattr(common, "DATA_RAW", tmp_path)
+    monkeypatch.setattr(station_locations, "RECORD", tmp_path / "station_locations.csv")
+    # download_reference saves the manifest once the GBFS step succeeds, so
+    # it must be a scratch file too.
+    monkeypatch.setattr(common, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setattr(download, "fetch_to_file", fake_fetch)
     frozen = {"derived_file": "docs/data/equity-dock-snapshot.json", "derived_sha256": "abc"}
-    manifest = {"reference": {"equity_dock_snapshot": dict(frozen)}}
+    manifest = {"trips": {}, "reference": {"equity_dock_snapshot": dict(frozen)}}
     assert download.download_reference(manifest) == []
     assert manifest["reference"]["equity_dock_snapshot"] == frozen
     assert "gbfs_station_information" in manifest["reference"]

@@ -4,6 +4,7 @@ import type { Feature, FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MapSkeleton } from "@/components/Skeletons";
 import { useTheme, type Theme } from "@/lib/theme";
+import type { GeneratedStation } from "@/data/contracts";
 import { DOCKED_TRANSIT_RADIUS_M, stationsArtifact, transitCoverage } from "@/data/stations";
 
 type ColorMode = "score" | "leisure" | "coverage";
@@ -23,6 +24,34 @@ const OPACITY_EXPRESSIONS: Record<ColorMode, unknown> = {
   leisure: ["+", 0.15, ["*", 0.0085, ["get", "leisure"]]],
   coverage: 0.12,
 };
+
+// Spec 054: a station Mobi no longer lists is an open circle at its last
+// listed location, with the radius unchanged, so the hit target is too. A
+// thin ring at a faint dot's opacity disappears, so the ring follows the
+// mode's opacity but never drops below 0.7; in coverage mode, where every
+// Mobi dot is context, it dims with them.
+const OFF_LIST = ["==", ["get", "offList"], 1];
+const RING_OPACITY: Record<ColorMode, unknown> = {
+  score: ["max", 0.7, OPACITY_EXPRESSIONS.score],
+  leisure: ["max", 0.7, OPACITY_EXPRESSIONS.leisure],
+  coverage: 0.35,
+};
+const strokeOpacity = (mode: ColorMode) => ["case", OFF_LIST, RING_OPACITY[mode], 1];
+
+/** Whether the legend explains the open circle: in every colour mode, as
+ *  long as one is drawn. In coverage mode the ring shares its hue with the
+ *  "Missing" transit ring, so it needs its line there too. */
+export function showOffListLegend(stations: ReadonlyArray<{ offList?: unknown }>): boolean {
+  return stations.some((s) => Boolean(s.offList));
+}
+const hasOffList = showOffListLegend(stationsArtifact.stations);
+
+/** "lng,lat" to four decimals (about 10 m), written on the map container so a
+ *  browser test can read where the camera is without reaching into WebGL. */
+function centerAttribute(map: maplibregl.Map): string {
+  const { lng, lat } = map.getCenter();
+  return `${lng.toFixed(4)},${lat.toFixed(4)}`;
+}
 
 const coveredByName = new Map(
   transitCoverage.map((t) => [t.name, t.nearestDockM <= DOCKED_TRANSIT_RADIUS_M ? 1 : 0]),
@@ -48,8 +77,26 @@ const maxTrips = Math.max(
   ...stationsArtifact.stations.map((s) => s.trailing12.trips),
 );
 
-function stationFeatures(year = "t12", maxTransitM: number | null = null): FeatureCollection {
-  const slice = stationsArtifact.stations
+/** The line under a station's name in its hover popup. A station Mobi has
+ *  dropped ran for only part of the year, so its 12-month trips are given as
+ *  a total: divided by 12 they would understate it by more than half (Spanish
+ *  Banks East: 197 a month on paper, about 470 in the months it was open). */
+export function hoverLabel(trips: number, year: string, offList: boolean): string {
+  const count = trips.toLocaleString("en-CA");
+  if (year !== "t12") return `${count} trips in ${year}`;
+  return offList
+    ? `${count} trips in the last 12 months`
+    : `${Math.round(trips / 12).toLocaleString("en-CA")} trips/month`;
+}
+
+/** The stations layer's features. Exported for its tests, which pass their
+ *  own stations; the map always draws the artifact's. */
+export function stationFeatures(
+  year = "t12",
+  maxTransitM: number | null = null,
+  stations: GeneratedStation[] = stationsArtifact.stations,
+): FeatureCollection {
+  const slice = stations
     .filter((s) => (maxTransitM ? s.nearestTransit.distanceM <= maxTransitM : true))
     .map((s) => ({
       station: s,
@@ -66,12 +113,10 @@ function stationFeatures(year = "t12", maxTransitM: number | null = null): Featu
       properties: {
         id: s.id,
         name: s.name,
-        label:
-          year === "t12"
-            ? `${Math.round(trips / 12).toLocaleString("en-CA")} trips/month`
-            : `${trips.toLocaleString("en-CA")} trips in ${year}`,
+        label: hoverLabel(trips, year, Boolean(s.offList)),
         score: s.connector.score,
         leisure: s.leisureSharePct ?? 0,
+        offList: s.offList ? 1 : 0,
         // base radius in px at zoom 11; zoom interpolation scales it.
         // Uses module-level maxTrips (not per-year max) so sizes are
         // comparable across year selections.
@@ -184,11 +229,17 @@ export default function InteractiveMap({
     if (testMode || !containerRef.current) return;
 
     const colors = MAP_COLORS[theme];
+    // A shared link (?station=0801) starts on its station: the selection
+    // effect below runs before the map has loaded and cannot pan it. Only
+    // when no camera is remembered, so a theme flip keeps the viewer's place.
+    const linked = cameraRef.current
+      ? undefined
+      : stationsArtifact.stations.find((s) => s.id === selectionArgsRef.current.selectedStationId);
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: MAP_STYLES[theme],
-      center: cameraRef.current?.center ?? [-123.125, 49.269],
-      zoom: cameraRef.current?.zoom ?? 11.4,
+      center: cameraRef.current?.center ?? (linked ? [linked.lon, linked.lat] : [-123.125, 49.269]),
+      zoom: cameraRef.current?.zoom ?? (linked ? 13 : 11.4),
       minZoom: 9.5,
       maxZoom: 17.5,
       maxBounds: [
@@ -205,6 +256,7 @@ export default function InteractiveMap({
     mapRef.current = map;
     map.on("moveend", () => {
       cameraRef.current = { center: map.getCenter(), zoom: map.getZoom() };
+      map.getContainer().dataset.center = centerAttribute(map);
     });
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: false }),
@@ -281,10 +333,11 @@ export default function InteractiveMap({
             13, ["*", 1.6, ["get", "r"]],
             16, ["*", 3.2, ["get", "r"]],
           ],
-          "circle-color": colors.accent,
+          "circle-color": ["case", OFF_LIST, "transparent", colors.accent] as never,
           "circle-opacity": ["+", 0.3, ["*", 0.007, ["get", "score"]]],
-          "circle-stroke-color": colors.halo,
-          "circle-stroke-width": 1,
+          "circle-stroke-color": ["case", OFF_LIST, colors.accent, colors.halo] as never,
+          "circle-stroke-width": ["case", OFF_LIST, 1.5, 1] as never,
+          "circle-stroke-opacity": strokeOpacity("score") as never,
         },
       });
 
@@ -332,6 +385,7 @@ export default function InteractiveMap({
         popup.remove();
       });
 
+      map.getContainer().dataset.center = centerAttribute(map);
       loadedRef.current = true;
       setLoaded(true);
     });
@@ -380,6 +434,7 @@ export default function InteractiveMap({
       "circle-opacity",
       OPACITY_EXPRESSIONS[colorMode] as never,
     );
+    map.setPaintProperty("stations", "circle-stroke-opacity", strokeOpacity(colorMode) as never);
     map.setPaintProperty(
       "transit-dots",
       "circle-color",
@@ -447,12 +502,23 @@ export default function InteractiveMap({
     );
   }
 
+  const offListLabel = "Open circle: not on Mobi's current list, shown where Mobi last listed it";
   const legendLabel =
-    colorMode === "score"
+    (colorMode === "score"
       ? "Blue intensity = transit-connector score (0–100); small dark dots are SkyTrain and Canada Line stations"
       : colorMode === "leisure"
         ? "Blue intensity = leisure share (%); small dark dots are SkyTrain and Canada Line stations"
-        : "Transit stations: filled dot = has a Mobi dock within 500 m; blue ring = missing, no dock within 1 km";
+        : "Transit stations: filled dot = has a Mobi dock within 500 m; blue ring = missing, no dock within 1 km") +
+    (hasOffList ? `. ${offListLabel}` : "");
+  const offListLine = hasOffList ? (
+    <p className="flex max-w-[15rem] items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground">
+      <span
+        aria-hidden="true"
+        className="mt-[3px] inline-block h-2 w-2 shrink-0 rounded-full border border-primary"
+      />
+      {offListLabel}
+    </p>
+  ) : null;
 
   return (
     <div className="relative h-[560px]">
@@ -491,6 +557,7 @@ export default function InteractiveMap({
                 />
                 Missing: no Mobi dock within 1 km
               </p>
+              {offListLine}
             </>
           ) : (
             <>
@@ -511,6 +578,7 @@ export default function InteractiveMap({
                   <span className="hidden dark:inline">Light dot</span>: SkyTrain / Canada Line station
                 </span>
               </p>
+              {offListLine}
               {selectedStationId ? (
                 <p className="text-[10px] leading-relaxed text-muted-foreground">
                   Ring + lines: selected station and its top destinations

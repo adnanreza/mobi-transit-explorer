@@ -1,10 +1,36 @@
 import { render, screen } from "@testing-library/react";
 import { FlowsSection } from "@/components/flows/FlowsSection";
-import { flows } from "@/data/stations";
-import { morningImporters, stationDayProfile } from "@/components/flows/flowsContent";
+import { flows, stationsArtifact } from "@/data/stations";
+import { morningImporters, partYearNote, stationDayProfile } from "@/components/flows/flowsContent";
 import { valueY, yTicks } from "@/components/charts/scale";
 
+const PART_YEAR =
+  "Mobi no longer lists this station. Its hourly averages are spread over every day " +
+  "in the 12 months, including days it was closed.";
+
+describe("partYearNote", () => {
+  it("speaks only for a station Mobi no longer lists", () => {
+    const fixture = [
+      { id: "9001", offList: { lastListed: "2026-07-21", missingSince: "2026-11-30", lastTrip: "2026-09-30" } },
+      { id: "9002" },
+    ];
+    expect(partYearNote("9001", fixture)).toBe(PART_YEAR);
+    expect(partYearNote("9002", fixture)).toBeNull();
+    expect(partYearNote("no-such-station", fixture)).toBeNull();
+  });
+});
+
 describe("FlowsSection", () => {
+  it("adds the part-year note under the chart only for a dropped station", () => {
+    // The default station is the top morning importer; the note follows its
+    // list status in the artifact, whatever that is today. The note itself
+    // is tested with every station dropped in FlowsSection.offList.test.tsx.
+    render(<FlowsSection />);
+    const shown = morningImporters(flows, 1)[0].id;
+    const dropped = Boolean(stationsArtifact.stations.find((s) => s.id === shown)?.offList);
+    expect(screen.queryByText(PART_YEAR) !== null).toBe(dropped);
+  });
+
   it("renders the implied rebalancing headline from data", () => {
     render(<FlowsSection />);
 

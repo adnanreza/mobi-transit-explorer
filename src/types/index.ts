@@ -50,6 +50,9 @@ export type MobiStation = {
   nearbyTransitNode: string;
   connectorScore: number;
   monthlyTrips: number;
+  trailing12Trips: number;
+  // set when Mobi no longer lists the station (spec 054); Vancouver dates
+  offList?: { lastListed: string; missingSince: string; lastTrip: string };
   tripsNearTransitPercentage: number;
   ebikeShare: number;
   label: StationLabel;

@@ -1,9 +1,10 @@
 -- Stage 40: Kimball-style star schema.
---   fact_trips       one row per trip, degenerate quality flags
---   dim_station      every station ever seen; GBFS coordinates; nearest
---                    rapid-transit station (haversine, CoV open data)
---   dim_date         calendar spanning the trip history
---   dim_membership   raw label -> reporting group (explicit mapping CSV)
+--   fact_trips         one row per trip, degenerate quality flags
+--   dim_station        every station ever seen; its last listed location;
+--                      nearest rapid-transit station (haversine, CoV open data)
+--   dim_date           calendar spanning the trip history
+--   dim_membership     raw label -> reporting group (explicit mapping CSV)
+--   station_locations  mappings/station_locations.csv as loaded (spec 054)
 -- Paths are injected by the runner: SET VARIABLE data_raw / mappings_dir.
 
 CREATE OR REPLACE MACRO haversine_m(lat1, lon1, lat2, lon2) AS (
@@ -49,6 +50,21 @@ FROM unnest(generate_series(
   (SELECT max(departure_ts)::DATE FROM conformed_trips),
   INTERVAL 1 DAY)) AS t(d);
 
+-- station_locations ----------------------------------------------------------
+-- Where Mobi last listed each station, from the committed record that
+-- pipeline/station_locations.py keeps (spec 054). The raw GBFS feed is never
+-- read here: it holds only the latest copy, and Mobi drops seasonal stations
+-- from it in winter. Timestamps stay as the record's UTC strings.
+CREATE OR REPLACE TABLE station_locations AS
+SELECT *
+FROM read_csv(getvariable('mappings_dir') || '/station_locations.csv',
+              header = true,
+              types = {'station_id': 'VARCHAR', 'feed_name': 'VARCHAR',
+                       'lat': 'DOUBLE', 'lon': 'DOUBLE', 'capacity': 'INTEGER',
+                       'is_valet': 'BOOLEAN', 'is_virtual': 'BOOLEAN',
+                       'first_listed': 'VARCHAR', 'last_listed': 'VARCHAR',
+                       'missing_since': 'VARCHAR', 'source': 'VARCHAR'});
+
 -- dim_station ----------------------------------------------------------------
 CREATE OR REPLACE TABLE dim_station AS
 WITH usage AS (
@@ -70,14 +86,6 @@ trips_agg AS (
   FROM usage
   GROUP BY station_id
 ),
-gbfs AS (
-  SELECT
-    s.station_id, s.lat, s.lon, s.capacity
-  FROM (
-    SELECT unnest(data.stations) AS s
-    FROM read_json_auto(getvariable('data_raw') || '/gbfs/station_information.json')
-  )
-),
 transit AS (
   SELECT
     f.properties.station                              AS transit_station,
@@ -93,7 +101,7 @@ nearest AS (
     g.station_id,
     min_by(t.transit_station, haversine_m(g.lat, g.lon, t.lat, t.lon)) AS nearest_transit_station,
     CAST(round(min(haversine_m(g.lat, g.lon, t.lat, t.lon))) AS INTEGER) AS nearest_transit_m
-  FROM gbfs g CROSS JOIN transit t
+  FROM station_locations g CROSS JOIN transit t
   GROUP BY g.station_id
 )
 SELECT
@@ -103,12 +111,18 @@ SELECT
   a.first_seen,
   a.last_seen,
   a.lifetime_events,
+  -- Any event in the last six months, staff rides included. No longer part
+  -- of what is published (v_published_stations in 50_publish.sql decides
+  -- that); kept because paper/fixes/verify_paper.py reads it.
   a.last_seen >= (SELECT max(last_seen) - INTERVAL 6 MONTH FROM trips_agg) AS is_active,
   g.lat, g.lon, g.capacity,
+  g.station_id IS NOT NULL AND g.missing_since IS NULL AS listed_now,
+  g.first_listed, g.last_listed, g.missing_since,
+  g.source AS location_source,
   n.nearest_transit_station,
   n.nearest_transit_m
 FROM trips_agg a
-LEFT JOIN gbfs g USING (station_id)
+LEFT JOIN station_locations g USING (station_id)
 LEFT JOIN nearest n USING (station_id);
 
 -- fact_trips -----------------------------------------------------------------

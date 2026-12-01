@@ -10,6 +10,7 @@ Usage: python pipeline/download.py [--force] [--only PERIOD] [--skip-reference]
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from datetime import datetime, timezone
@@ -18,6 +19,7 @@ from pathlib import Path
 import requests
 
 import common
+import station_locations
 
 HEAD_BYTES = 8192
 ATTEMPTS = 3
@@ -94,16 +96,40 @@ def download_trip(period: str, entry: dict) -> dict:
     raise RuntimeError(f"{period}: {last_error}")
 
 
-def download_reference(manifest: dict) -> list[str]:
-    """Snapshot GBFS and CoV reference datasets; returns failure messages."""
+def download_reference(manifest: dict, *, min_share: float = station_locations.MIN_SHARE) -> list[str]:
+    """Snapshot GBFS and CoV reference datasets; returns failure messages.
+
+    Each file lands in a temporary path first and replaces the old copy only
+    once it has passed its checks, so a dropped connection or an error page
+    leaves the previous copy, its manifest entry and the station record as
+    they were. A new GBFS copy is merged into
+    pipeline/mappings/station_locations.csv right here, so `--only` and
+    `--skip-reference` leave the feed and the record alone together.
+
+    The GBFS copy, the record and the manifest must move together: the
+    freshness check and station_locations.py refuse a raw feed whose checksum
+    is not the manifest's. So the record is written before the new copy
+    replaces the old one (a failed write leaves both old), and the manifest is
+    saved as soon as the GBFS step succeeds, not at the end of the run (an
+    interrupt during a later fetch would otherwise leave the feed and record
+    new and the manifest old)."""
     failures = []
     for key, source in common.REFERENCE_SOURCES.items():
         dest = common.DATA_RAW / source["dir"] / source["filename"]
         dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.parent / f".{dest.name}.tmp"
         try:
-            fmt = fetch_to_file(source["url"], dest)
+            fmt = fetch_to_file(source["url"], tmp)
             if fmt == "html":
                 raise RuntimeError("got an HTML page, not data")
+            merged = None
+            if key == station_locations.FEED_KEY:
+                feed = json.loads(tmp.read_text(encoding="utf-8"))
+                merged, changes = station_locations.merge(
+                    station_locations.read(), feed, min_share=min_share
+                )
+                station_locations.write(merged)
+            tmp.replace(dest)
             manifest["reference"][key] = {
                 "url": source["url"],
                 "file": f"{source['dir']}/{source['filename']}",
@@ -112,8 +138,17 @@ def download_reference(manifest: dict) -> list[str]:
                 "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             }
             print(f"reference {key}: {dest.stat().st_size:,} bytes")
-        except (requests.RequestException, RuntimeError) as exc:
+            if merged is not None:
+                common.save_manifest(manifest)
+                for line in station_locations.describe(changes):
+                    print(line)
+        except (requests.RequestException, RuntimeError, ValueError, OSError) as exc:
+            # ValueError covers a copy that is not JSON and a refused merge
+            # (station_locations.RefusedFeed); OSError a record that could not
+            # be written, which leaves the old record and the old feed.
             failures.append(f"reference {key}: {exc}")
+        finally:
+            tmp.unlink(missing_ok=True)
     return failures
 
 
@@ -126,6 +161,12 @@ def main() -> int:
         "--accept-changes",
         action="store_true",
         help="accept source content whose checksum differs from the manifest",
+    )
+    parser.add_argument(
+        "--accept-shrink",
+        action="store_true",
+        help="merge a GBFS copy that lists under 80%% of the stations listed now "
+        "(refused by default as a truncated download)",
     )
     args = parser.parse_args()
 
@@ -157,7 +198,9 @@ def main() -> int:
         time.sleep(0.5)
 
     if not args.only and not args.skip_reference:
-        failures += download_reference(manifest)
+        failures += download_reference(
+            manifest, min_share=0.0 if args.accept_shrink else station_locations.MIN_SHARE
+        )
 
     common.save_manifest(manifest)
     print(f"done: {fetched} fetched, {skipped} up to date, {len(failures)} failed")

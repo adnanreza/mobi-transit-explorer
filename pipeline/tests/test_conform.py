@@ -22,11 +22,34 @@ def modern_row(
     return f"{dep},{ret},{bike},{ebike},{dep_st},{ret_st},{membership},{dist},{dur},0,0,{temp},{temp}"
 
 
+LOCATION_HEADER = (
+    "station_id,feed_name,lat,lon,capacity,is_valet,is_virtual,"
+    "first_listed,last_listed,missing_since,source"
+)
+LISTED_STATIONS = [
+    "0001,Alpha & First,49.2828,-123.1189,16,false,false,"
+    "2026-05-01T00:00:00Z,2026-06-01T00:00:00Z,,gbfs",
+    "0002,Beta & Second,49.2745,-123.1216,20,false,false,"
+    "2026-05-01T00:00:00Z,2026-06-01T00:00:00Z,,gbfs",
+]
+
+
+def write_locations(mappings, rows):
+    (mappings / "station_locations.csv").write_text(
+        LOCATION_HEADER + "\n" + "\n".join(rows) + "\n", encoding="utf-8"
+    )
+
+
 @pytest.fixture
 def env(tmp_path):
+    return make_env(tmp_path)
+
+
+def make_env(tmp_path):
+    """A scratch warehouse with its inputs; a test that compares several
+    warehouses calls this once per folder."""
     data_raw = tmp_path / "data-raw"
     (data_raw / "trips").mkdir(parents=True)
-    (data_raw / "gbfs").mkdir()
     (data_raw / "geo").mkdir()
     (data_raw / "weather").mkdir()
     # EC daily weather covering the dates the fixtures use (May-June 2026)
@@ -47,13 +70,6 @@ def env(tmp_path):
     (data_raw / "airquality" / "pm25-2026.csv").write_text(
         "\n".join(aq_rows) + "\n", encoding="utf-8"
     )
-    (data_raw / "gbfs" / "station_information.json").write_text(json.dumps({
-        "data": {"stations": [
-            {"station_id": "0001", "name": "Alpha & First", "lat": 49.2828, "lon": -123.1189,
-             "capacity": 16, "is_virtual_station": False},
-            {"station_id": "0002", "name": "Beta & Second", "lat": 49.2745, "lon": -123.1216,
-             "capacity": 20, "is_virtual_station": False},
-        ]}}), encoding="utf-8")
     (data_raw / "geo" / "rapid-transit-stations.geojson").write_text(json.dumps({
         "type": "FeatureCollection",
         "features": [{"type": "Feature", "properties": {"station": "Waterfront"},
@@ -69,6 +85,9 @@ def env(tmp_path):
         "membership_raw,membership_group\nPay Per Ride,Casual\n365 Standard,365 Annual\n",
         encoding="utf-8",
     )
+    # Station locations come from the committed record, never a raw GBFS copy
+    # (spec 054): data_raw deliberately has no gbfs/ folder.
+    write_locations(mappings, LISTED_STATIONS)
     con = etl.connect(tmp_path / "wh.duckdb", data_raw, mappings)
     return con, data_raw, mappings
 

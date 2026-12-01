@@ -161,6 +161,41 @@ base AS (
 SELECT base.*, dests.top_destinations
 FROM base LEFT JOIN dests USING (station_id);
 
+-- The published station set, defined once (spec 054). The map, the station
+-- statistics, the connector score and the opportunity rules all read this
+-- view, so they cannot disagree about which stations exist. A station is
+-- published when both hold:
+--   * its last counted departure falls in the trailing 12 complete months
+--     (v_t12_months, the window the station statistics use, anchored at the
+--     last complete source month). Counted means countable_trips: staff
+--     rides, false starts and stray returns do not keep a station on.
+--   * mappings/station_locations.csv knows where it is. A station Mobi has
+--     dropped from its list (listed_now false) stays, drawn where Mobi last
+--     listed it, until its last counted departure leaves the window.
+-- A station with recent trips and no known location goes to
+-- v_unplaced_stations instead. Nothing is placed by estimate.
+CREATE OR REPLACE VIEW v_station_last_departure AS
+SELECT departure_station_id AS station_id,
+       max(departure_ts)::DATE AS last_departure
+FROM countable_trips
+WHERE departure_station_id IS NOT NULL
+GROUP BY 1;
+
+CREATE OR REPLACE VIEW v_recent_stations AS
+SELECT s.*, d.last_departure
+FROM v_station_last_departure d
+JOIN dim_station s USING (station_id)
+WHERE strftime(d.last_departure, '%Y-%m') >= (SELECT min(trip_month) FROM v_t12_months);
+
+CREATE OR REPLACE VIEW v_published_stations AS
+SELECT * FROM v_recent_stations WHERE lat IS NOT NULL;
+
+CREATE OR REPLACE VIEW v_unplaced_stations AS
+SELECT r.station_id, r.station_name, r.last_departure, t.trips
+FROM v_recent_stations r
+JOIN v_station_t12 t USING (station_id)
+WHERE r.lat IS NULL;
+
 -- Connector score v2: real geometry, trailing-12-month behaviour.
 -- Weights: transit proximity .30, volume .25, commute .20, e-bike .10,
 -- destination diversity .15. Proximity decays linearly to 0 at 800 m.
@@ -175,8 +210,7 @@ WITH scored AS (
     t.distinct_destinations * 1.0
       / max(t.distinct_destinations) OVER ()                        AS c_diversity
   FROM v_station_t12 t
-  JOIN dim_station s USING (station_id)
-  WHERE s.lat IS NOT NULL AND s.is_active
+  JOIN v_published_stations s USING (station_id)
 )
 SELECT
   station_id,
@@ -369,23 +403,35 @@ SELECT
 FROM v_trip_purpose;
 
 -- Rule-based operational opportunities, each citing its evidence numbers.
+-- The profile covers the published set (spec 054), with listed_now carried
+-- along. The signals are about stations Mobi runs, so both the network
+-- thresholds and the stations a rule can flag are the listed ones only. A
+-- station Mobi has dropped ran part of the year at most: divided by 365 it
+-- would drag the medians down, and it is no use telling Mobi to add docks or
+-- e-bikes at a station it no longer lists.
+CREATE OR REPLACE VIEW v_opportunity_profile AS
+SELECT t.*, s.station_name, s.capacity, s.nearest_transit_station, s.nearest_transit_m,
+       s.listed_now, c.connector_score,
+       t.trips / 365.0 / nullif(s.capacity, 0) AS trips_per_dock_day
+FROM v_station_t12 t
+JOIN v_published_stations s USING (station_id)
+JOIN v_connector c USING (station_id);
+
+CREATE OR REPLACE VIEW v_opportunity_thresholds AS
+SELECT
+  median(trips_per_dock_day) AS med_tpd,
+  median(trips) AS med_trips,
+  quantile_cont(commute_share_pct, 0.75) AS p75_commute,
+  quantile_cont(coalesce(ebike_share_pct, 0), 0.25) AS p25_ebike
+FROM v_opportunity_profile
+WHERE listed_now;
+
 CREATE OR REPLACE VIEW v_opportunities AS
 WITH profile AS (
-  SELECT t.*, s.station_name, s.capacity, s.nearest_transit_station, s.nearest_transit_m,
-         c.connector_score,
-         t.trips / 365.0 / nullif(s.capacity, 0) AS trips_per_dock_day
-  FROM v_station_t12 t
-  JOIN dim_station s USING (station_id)
-  JOIN v_connector c USING (station_id)
-  WHERE s.lat IS NOT NULL AND s.is_active
+  SELECT * FROM v_opportunity_profile WHERE listed_now
 ),
 net AS (
-  SELECT
-    median(trips_per_dock_day) AS med_tpd,
-    median(trips) AS med_trips,
-    quantile_cont(commute_share_pct, 0.75) AS p75_commute,
-    quantile_cont(coalesce(ebike_share_pct, 0), 0.25) AS p25_ebike
-  FROM profile
+  SELECT * FROM v_opportunity_thresholds
 ),
 rules AS (
   SELECT p.station_id, p.station_name, 'dock-capacity-pressure' AS rule,

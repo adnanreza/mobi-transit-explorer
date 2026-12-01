@@ -137,7 +137,7 @@ function App() {
         <PageSection id="map" className="space-y-10">
           <SectionHeader
             title="Map"
-            description="Every active station at its true location. Explore trailing-12-month metrics and each station's transit connector profile."
+            description="Every station with trips in the last 12 months. Open circles are stations Mobi has since dropped, shown where it last listed them. Explore trailing-12-month metrics and each station's transit connector profile."
           />
           <Deferred what="the map section" fallback={<SectionGhost className="min-h-[82rem] xl:min-h-[42rem]" />}>
             <Explorer />

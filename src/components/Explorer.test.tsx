@@ -74,6 +74,25 @@ describe("Explorer", () => {
     ).toBeInTheDocument();
   });
 
+  // Needs a station Mobi has dropped in today's data; skipped, not failed,
+  // once every such station has aged off the map or is listed again. Decided
+  // from the raw artifact, so an adapter that lost offList fails instead.
+  it.skipIf(!stationsArtifact.stations.some((s) => s.offList))(
+    "a shared link to a station Mobi dropped opens it with the note",
+    async () => {
+      const rawId = stationsArtifact.stations.find((s) => s.offList)!.id;
+      const dropped = stationsAll.find((s) => s.id === rawId)!;
+      window.history.replaceState(null, "", `/?station=${dropped.id}`);
+      render(<Explorer />);
+      await screen.findByLabelText("Interactive map of Mobi stations", undefined, MAP_WAIT);
+
+      expect(screen.getByRole("heading", { name: dropped.name })).toBeInTheDocument();
+      expect(screen.getByText(/^Not on Mobi's station list as of/)).toBeInTheDocument();
+      expect(screen.getByText("Off Mobi's current list")).toBeInTheDocument();
+      expect(window.location.search).toContain(`station=${dropped.id}`);
+    },
+  );
+
   it("changing the year filter updates the scope line and URL", async () => {
     render(<Explorer />);
 
