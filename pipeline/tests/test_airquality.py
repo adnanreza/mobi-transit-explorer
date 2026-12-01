@@ -1,12 +1,17 @@
 """Air quality tests (spec 045): schema normalization across both source
-layouts, the usable-day rule, and invariants of the committed artifact."""
+layouts, the usable-day rule, and invariants of the committed artifact.
+Spec 052: both layouts must put an hour on the same day."""
 
 import csv
 import json
+from collections import Counter
 from pathlib import Path
 
 import airquality_fetch
 import common
+
+ANNUAL_HEADER = ["DATE_PST", "DATE", "TIME", "STATION_NAME", "EMS_ID", "RAW_VALUE", "UNIT"]
+YTD_HEADER = ["DATE_PST", "STATION_NAME", "EMS_ID", "RAW_VALUE", "UNIT"]
 
 
 def write_csv(path: Path, header: list[str], rows: list[list[str]]) -> None:
@@ -20,17 +25,17 @@ def test_normalize_annual_layout(tmp_path):
     src = tmp_path / "annual.csv"
     write_csv(
         src,
-        ["DATE_PST", "DATE", "TIME", "STATION_NAME", "EMS_ID", "RAW_VALUE", "UNIT"],
+        ANNUAL_HEADER,
         [
             ["2024-01-01 01:00", "2024-01-01", "01:00", "Vancouver Clark Drive", "X", "7.2", "ug/m3"],
-            ["2024-01-01 24:00", "2024-01-01", "24:00", "Vancouver Clark Drive", "X", "6.0", "ug/m3"],
+            ["2024-01-02 00:00", "2024-01-01", "24:00", "Vancouver Clark Drive", "X", "6.0", "ug/m3"],
             ["2024-01-01 01:00", "2024-01-01", "01:00", "Somewhere Else", "Y", "9.9", "ug/m3"],
             ["2024-01-01 02:00", "2024-01-01", "02:00", "Vancouver Clark Drive", "X", "NA", "ug/m3"],
         ],
     )
     rows = airquality_fetch.normalize(src)
-    # other stations and NA values drop; the DATE column names the day even
-    # for the hour-ending-24 row
+    # other stations and NA values drop; the DATE column names the day of the
+    # TIME 24:00 row even though its DATE_PST carries the next day's date
     assert rows == [
         ("2024-01-01", "Vancouver Clark Drive", 7.2),
         ("2024-01-01", "Vancouver Clark Drive", 6.0),
@@ -41,19 +46,85 @@ def test_normalize_ytd_layout(tmp_path):
     src = tmp_path / "ytd.csv"
     write_csv(
         src,
-        ["DATE_PST", "STATION_NAME", "EMS_ID", "RAW_VALUE", "UNIT"],
+        YTD_HEADER,
         [
             ["2025-01-01 01:00", "Burnaby Kensington Park", "Z", "3.5", "ug/m3"],
-            ["2025-01-01 24:00", "Burnaby Kensington Park", "Z", "4.5", "ug/m3"],
+            ["2025-01-02 00:00", "Burnaby Kensington Park", "Z", "4.5", "ug/m3"],
         ],
     )
     rows = airquality_fetch.normalize(src)
-    # no DATE column in this layout; the first ten characters of DATE_PST are
-    # the observation date under the hour-ending convention
+    # no DATE column in this layout; DATE_PST stamps the end of the hour, so
+    # the midnight stamp carries the next day's date and is stepped back
     assert rows == [
         ("2025-01-01", "Burnaby Kensington Park", 3.5),
         ("2025-01-01", "Burnaby Kensington Park", 4.5),
     ]
+
+
+def test_same_hour_lands_on_the_same_day_in_both_layouts(tmp_path):
+    """Real Vancouver Clark Drive rows from the 2025 annual file. The hour
+    from 23:00 to midnight on June 15 is DATE_PST "2025-06-16 00:00", DATE
+    "2025-06-15", TIME "24:00"; the year-to-date layout carries only the
+    DATE_PST. Read either way, it belongs to June 15."""
+    hours = [
+        ("2025-06-15 23:00", "2025-06-15", "23:00", "7.254361"),
+        ("2025-06-16 00:00", "2025-06-15", "24:00", "7.041648"),
+        ("2025-06-16 01:00", "2025-06-16", "01:00", "6.631081"),
+    ]
+    station = "Vancouver Clark Drive"
+    annual = tmp_path / "annual.csv"
+    write_csv(
+        annual,
+        ANNUAL_HEADER,
+        [[stamp, day, clock, station, "E316370", value, "ug/m3"] for stamp, day, clock, value in hours],
+    )
+    ytd = tmp_path / "ytd.csv"
+    write_csv(
+        ytd,
+        YTD_HEADER,
+        [[stamp, station, "E316370", value, "ug/m3"] for stamp, _, _, value in hours],
+    )
+    expected = [
+        ("2025-06-15", station, 7.254361),
+        ("2025-06-15", station, 7.041648),
+        ("2025-06-16", station, 6.631081),
+    ]
+    assert airquality_fetch.normalize(annual) == expected
+    assert airquality_fetch.normalize(ytd) == expected
+
+
+def test_year_boundary_keeps_each_day_in_one_file(tmp_path):
+    """The 2025 annual file ends with the hour stamped "2026-01-01 00:00"
+    (DATE 2025-12-31, TIME 24:00); the year-to-date file starts at
+    "2026-01-01 01:00", and January 1's last hour is stamped "2026-01-02 00:00".
+    Here January 1 also lacks its first six hours, so it reaches the 18-hour
+    minimum only if that midnight hour stays on it."""
+    annual_rows, ytd_rows = [], []
+    for station in airquality_fetch.STATIONS:
+        for hour in range(1, 25):
+            stamp = f"2025-12-31 {hour:02d}:00" if hour < 24 else "2026-01-01 00:00"
+            annual_rows.append([stamp, "2025-12-31", f"{hour:02d}:00", station, "X", "5.0", "ug/m3"])
+        for hour in range(1, 25):
+            stamp = f"2026-01-01 {hour:02d}:00" if hour < 24 else "2026-01-02 00:00"
+            ytd_rows.append([stamp, station, "X", "NA" if hour <= 6 else "5.0", "ug/m3"])
+        ytd_rows.append(["2026-01-02 01:00", station, "X", "5.0", "ug/m3"])
+    annual = tmp_path / "annual.csv"
+    write_csv(annual, ANNUAL_HEADER, annual_rows)
+    ytd = tmp_path / "ytd.csv"
+    write_csv(ytd, YTD_HEADER, ytd_rows)
+
+    annual_out = airquality_fetch.normalize(annual)
+    ytd_out = airquality_fetch.normalize(ytd)
+    # no hour crosses into the other file's year
+    assert {day for day, _, _ in annual_out} == {"2025-12-31"}
+    assert {day for day, _, _ in ytd_out} == {"2026-01-01", "2026-01-02"}
+    hours = Counter((day, station) for day, station, _ in annual_out + ytd_out)
+    for station in airquality_fetch.STATIONS:
+        assert hours[("2025-12-31", station)] == 24
+        assert hours[("2026-01-01", station)] == 18
+        assert hours[("2026-01-02", station)] == 1
+    # December 31 and January 1 both count
+    assert airquality_fetch.usable_days(annual_out + ytd_out) == 2
 
 
 def test_usable_days_requires_both_stations():

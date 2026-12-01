@@ -11,7 +11,8 @@ the data files, never the metadata):
     regional and elevates both stations at once; truck traffic cannot.
 
 Verified annual files cover 2017-2025; the Year_to_Date file carries
-2026-01-01 to the most recent day (unverified, refreshed daily upstream; it
+2026-01-01 to the most recent hour (unverified, refreshed daily upstream, and
+rolled over each January 1; see VERIFIED_THROUGH).
 Source files are ~100 MB with every BC station; only the two stations' rows
 are kept, normalized to obs_date,station_name,raw_value,verified and written
 to data-raw/airquality/. The two source schemas differ (annual files carry
@@ -32,7 +33,7 @@ import sys
 import tempfile
 import urllib.request
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import common
@@ -83,13 +84,32 @@ def download(url: str) -> Path:
     return Path(handle.name)
 
 
+def hour_ending_day(stamp: str) -> str:
+    """The day a DATE_PST stamp's hour belongs to.
+
+    Stamps mark the END of the hour in PST (UTC-8). "2025-06-16 00:00" closes
+    the hour from 23:00 to midnight on June 15, so it belongs to June 15,
+    where the annual file's own DATE and TIME columns put it ("2025-06-15",
+    "24:00"). Returns "" for a stamp that is not a date.
+    """
+    day, clock = stamp[:10], stamp[11:]
+    if not clock.startswith("00:"):
+        return day
+    try:
+        return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+    except ValueError:
+        return ""
+
+
 def normalize(source: Path) -> list[tuple[str, str, float]]:
     """Filter to the two stations; return (obs_date, station_name, raw_value).
 
-    Annual files carry DATE (the observation date) and TIME columns; the
-    year-to-date file carries only DATE_PST ("2025-01-01 01:00"). Hours are
-    hour-ending 01:00..24:00, and in both layouts the date field already
-    names the day the hour belongs to, so no timestamp arithmetic is needed.
+    Both layouts stamp each hour at its end, in PST. Annual files carry
+    DATE_PST plus DATE and TIME, which name the day and run 01:00..24:00:
+    DATE_PST "2025-06-16 00:00" sits beside DATE "2025-06-15", TIME "24:00".
+    The year-to-date file carries only DATE_PST, whose midnight stamp is the
+    next day's date, so hour_ending_day steps it back. Either way obs_date is
+    the PST calendar day the hour falls in.
     """
     rows: list[tuple[str, str, float]] = []
     with source.open(encoding="utf-8-sig", newline="") as handle:
@@ -100,7 +120,7 @@ def normalize(source: Path) -> list[tuple[str, str, float]]:
             raw = row.get("RAW_VALUE")
             if not raw or raw == "NA":
                 continue
-            obs_date = (row.get("DATE") or row.get("DATE_PST", ""))[:10]
+            obs_date = (row.get("DATE") or hour_ending_day(row.get("DATE_PST", "")))[:10]
             if len(obs_date) != 10:
                 continue
             try:

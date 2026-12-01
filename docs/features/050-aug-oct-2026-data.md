@@ -49,7 +49,7 @@ Against main, the manifest shows the three trip entries, new content for `gbfs_s
 Known and left alone, each with a reason:
 
 - *Seasonal stations.* This was the first off-season copy of the feed. 0801 Spanish Banks East has 2,358 departures in the trailing twelve months and is hidden until Mobi lists it again; 0170 8th & Yukon (3,009, none since July 8) was already hidden on main. The published rule is unchanged (recent trips and feed coordinates), so the station count will dip each winter. Keeping such stations at their last known coordinates is a rule change for its own spec.
-- *PM2.5 day boundary, older than this diff.* `airquality_fetch.py` files the year-to-date file's midnight hour under the following day, while the verified annual files put it on the previous day, and the docstring describes it wrongly. The review confirmed both layouts and that no 2026 smoke day flips. Follow-up spec.
+- *PM2.5 day boundary, older than this diff.* `airquality_fetch.py` files the year-to-date file's midnight hour under the following day, while the verified annual files put it on the previous day, and the docstring describes it wrongly. The review confirmed both layouts and that no 2026 smoke day flips. Fixed in spec 052.
 - *The forecast on the new months.* Over August to October 2026 alone the model does worse than the baseline (MAE 701 against 660, forecasting about 561 trips a day too many); over the whole holdout it still wins, 590 against 863. The same three months of 2025 scored 696, so this is the season, not a break. These three figures are the review's and were not re-derived here.
 
 ## Verification
