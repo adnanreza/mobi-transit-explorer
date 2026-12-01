@@ -54,9 +54,21 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-function monthYearLabel(month: string): string {
+/** "2026-10" -> "October 2026" */
+export function monthYearLabel(month: string): string {
   const name = MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month;
   return `${name} ${month.slice(0, 4)}`;
+}
+
+/** "2025-11-01 to 2026-10-31" -> "November 2025 to October 2026" */
+export function monthRangeLabel(range: string): string {
+  const [from, to] = range.split(" to ");
+  return `${monthYearLabel(from.slice(0, 7))} to ${monthYearLabel(to.slice(0, 7))}`;
+}
+
+/** The last year a forecast model was trained on, from "2017-01-01 to 2024-12-31". */
+export function trainedThroughYear(trainRange: string): number {
+  return Number(trainRange.split(" to ")[1].slice(0, 4));
 }
 
 /** "2017–2026" */

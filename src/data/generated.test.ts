@@ -9,6 +9,7 @@ import {
   forecast,
   generatedOpportunities,
   hourly,
+  lastCompleteYear,
   meta,
   monthly,
   overviewMetrics,
@@ -278,14 +279,63 @@ describe("generated data contracts", () => {
 
   it("forecast modelCard contains droppedDays breakdown with consistent counts", () => {
     const dd = forecast.modelCard.droppedDays;
-    expect(dd.total).toBe(dd.trainingWindow + dd.holdoutWindow);
+    expect(dd.total).toBe(dd.beforeHoldout + dd.inHoldout);
     const perYearSum = Object.values(dd.perYear).reduce((a, b) => a + b, 0);
     expect(perYearSum).toBe(dd.total);
-    // Training window is the bulk (2017-2024 has 164 days)
-    expect(dd.trainingWindow).toBeGreaterThan(dd.holdoutWindow);
+    // The years before the holdout carry the bulk (2020 alone lost 117 days)
+    expect(dd.beforeHoldout).toBeGreaterThan(dd.inHoldout);
     // Total should be roughly 178 ± 20 (stable within a pipeline run)
     expect(dd.total).toBeGreaterThan(100);
     expect(dd.total).toBeLessThan(300);
+  });
+
+  it("forecast is graded each year by a model trained only on earlier years", () => {
+    const ev = forecast.modelCard.evaluation;
+    // the complete-year rule is the same one the rest of the site uses
+    expect(ev.lastMonth).toBe(meta.sourceWindow.lastMonth);
+    expect(ev.lastCompleteYear).toBe(lastCompleteYear);
+    expect(ev.lastCompleteYear).toBe(Number(ev.lastMonth.slice(0, 4)) - 1);
+    expect(forecast.modelCard.gridReferenceYear).toBe(ev.lastCompleteYear);
+
+    const firstYear = Number(ev.holdoutStart.slice(0, 4));
+    expect(ev.holdoutStart).toBe(`${firstYear}-01-01`);
+    expect(ev.years.map((r) => r.year)).toEqual(
+      Array.from({ length: Number(ev.lastMonth.slice(0, 4)) - firstYear + 1 }, (_, i) => firstYear + i),
+    );
+    for (const r of ev.years) {
+      const [trainFrom, trainTo] = r.trainRange.split(" to ");
+      const [scoredFrom, scoredTo] = r.scoredRange.split(" to ");
+      expect(trainFrom).toBe("2017-01-01");
+      expect(trainTo < `${r.year}-01-01`).toBe(true);
+      expect(Number(trainTo.slice(0, 4))).toBe(r.year - 1);
+      expect(scoredFrom.slice(0, 4)).toBe(String(r.year));
+      expect(scoredTo.slice(0, 4)).toBe(String(r.year));
+      expect(r.nScored).toBeGreaterThan(0);
+    }
+    // each later model trains on everything the one before it saw, and more
+    for (let i = 1; i < ev.years.length; i += 1) {
+      expect(ev.years[i].nTrain).toBeGreaterThan(ev.years[i - 1].nTrain);
+    }
+    expect(ev.years.reduce((sum, r) => sum + r.nScored, 0)).toBe(ev.holdout.n);
+
+    // the last-12-months window is the 12 calendar months ending at lastMonth
+    const [winFrom, winTo] = ev.last12Months.range.split(" to ");
+    const [y, m] = ev.lastMonth.split("-").map(Number);
+    const startMonth = m === 12 ? `${y}-01` : `${y - 1}-${String(m + 1).padStart(2, "0")}`;
+    expect(winFrom).toBe(`${startMonth}-01`);
+    expect(winTo.slice(0, 7)).toBe(ev.lastMonth);
+    expect(ev.holdout.range.split(" to ")[1]).toBe(winTo);
+    expect(ev.last12Months.n).toBeLessThanOrEqual(ev.holdout.n);
+
+    // ship gate over the whole holdout (pytest enforces it too); the
+    // last-12-months window is reported, not gated
+    expect(ev.holdout.model.mae).toBeLessThan(ev.holdout.yardsticks.multiYearAverage.mae);
+    expect(ev.holdout.model.mae).toBeLessThan(ev.holdout.yardsticks.sameMonthLastYear.mae);
+    for (const score of [ev.holdout, ev.last12Months]) {
+      expect(score.model.r2).toBeGreaterThan(0);
+      expect(score.model.r2).toBeLessThanOrEqual(1);
+      expect(Number.isInteger(score.model.bias)).toBe(true);
+    }
   });
 
   it("total generated payload stays inside the size budget", () => {

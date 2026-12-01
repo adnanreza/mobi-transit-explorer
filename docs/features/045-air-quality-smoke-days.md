@@ -34,7 +34,7 @@ Wildfire smoke overlaps the whole trip archive: August 2017, August 2018, Septem
 
 **Results.** 35 smoke days since 2017 under the dual-station rule. Day for day against clear days in the same month and year, the median smoke day ran 5.8% above its month's clear days and the mean 0.4% below: typical smoke barely moves riding. The exception is sustained severe smoke. September 2020's 8 smoke days ran 18.4% below, and the dirtiest day on record (2020-09-14, 161 ug/m3) saw 1,261 trips, a 42% drop. Both sanity anchors registered (Aug 2017: 9 smoke days; Sept 2020: 8).
 
-**Model gate result: PM2.5 rejected.** On an identical 3,233-day pool (522 holdout days), base MAE 549 / R2 0.755 versus base+pm25 MAE 552 / R2 0.757; committed card 553 / 0.753. Adding PM2.5 worsened MAE, so FEATURES is unchanged and the site's copy states the outcome without numbers (the numbers live here).
+**Model gate result: PM2.5 rejected.** On an identical 3,233-day pool (522 holdout days), base MAE 549 / R2 0.755 versus base+pm25 MAE 552 / R2 0.757; committed card 553 / 0.753. Adding PM2.5 worsened MAE, so FEATURES is unchanged and the site's copy states the outcome without numbers (the numbers live here). This gate ran under the old grading (one model trained through 2024). Spec 053 changed the grading to a yearly retrain, and the rerun there comes out mixed; see that spec.
 
 **Independent review (three Fable agents, one per dimension), adjudicated:**
 - Data integrity: sound. Row accounting, checksums, no cross-file duplicates, timezone alignment, and artifact values all verified independently. Their one severity-2 (coverage.lastDay "stale" at 2026-06-30) was a misread: coverage describes the PM2.5-and-trips joined window, and trips end 2026-06.

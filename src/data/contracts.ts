@@ -116,24 +116,51 @@ export type FlowsArtifact = {
   stations: StationFlows[];
 };
 
+// One graded window of the forecast (spec 053). mae is the average size of a
+// miss in trips a day; bias is the mean of (predicted - actual), so a positive
+// bias means the forecast runs high.
+export type ForecastScore = {
+  range: string; // "YYYY-MM-DD to YYYY-MM-DD", calendar bounds of the window
+  n: number; // scored days inside it
+  model: { mae: number; r2: number; bias: number };
+  yardsticks: {
+    // mean trips per (month, weekday/weekend) over the scoring model's training days
+    multiYearAverage: { mae: number };
+    // the same mean over the year before the scored year
+    sameMonthLastYear: { mae: number };
+  };
+};
+
+// One yearly model: trained on trainRange, scoring scoredRange and nothing else.
+export type ForecastYear = {
+  year: number;
+  trainRange: string;
+  nTrain: number;
+  scoredRange: string;
+  nScored: number;
+};
+
 export type ForecastArtifact = {
   modelCard: {
     station: string;
     features: string[];
     constraint: string;
-    trainRange: string;
-    testRange: string;
-    nTrain: number;
-    nTest: number;
-    testMae: number;
-    baselineMae: number;
-    testR2: number;
+    // Each scored year is predicted by a model trained only on the complete
+    // years before it. lastCompleteYear is the year before lastMonth's year.
+    evaluation: {
+      holdoutStart: string; // first scored day, a January 1
+      lastMonth: string; // YYYY-MM, the data's last source month
+      lastCompleteYear: number;
+      years: ForecastYear[];
+      holdout: ForecastScore; // every scored day; the ship gate
+      last12Months: ForecastScore; // the 12 most recent complete months; reported, not gated
+    };
     gridReferenceYear: number; // demand level the widget's grid reflects
-    gridFitRange: string;
+    gridFitRange: string; // the separate all-data refit behind the grid
     droppedDays: {
       total: number;
-      trainingWindow: number; // days dropped in the 2017-2024 fitting window
-      holdoutWindow: number;  // days dropped in the 2025+ evaluation window
+      beforeHoldout: number; // days dropped before holdoutStart
+      inHoldout: number; // days dropped from holdoutStart on
       perYear: Record<string, number>;
     };
   };
