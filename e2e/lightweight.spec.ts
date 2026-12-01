@@ -216,11 +216,19 @@ test("printing shows every section, including ones never scrolled to", async ({ 
 
 // Spec 055. While a deploy spreads, the host could answer a request for a
 // section's file with the home page, and the browser kept that answer.
-test("a section file answered with the home page is refetched and the section recovers", async ({ page }) => {
+//
+// These tests intercept requests, which bypasses the browser's HTTP cache. So
+// they show what the page does (refetch, reload once, stop), not that the
+// refetch replaces a cached copy. That was measured separately against a real
+// cache in Chromium and WebKit, and is recorded in the spec.
+test("a section file answered with the home page is refetched, and the section recovers after one reload", async ({ page }) => {
   let bad = 0;
+  let refetches = 0;
   await page.route("**/assets/FlowsSection-*.js", async (route) => {
+    const type = route.request().resourceType();
+    if (type === "fetch") refetches += 1; // the recovery's own request, past the cache
     // The first answer is what the host sent mid-deploy: HTML, status 200.
-    if (bad === 0 && route.request().resourceType() === "script") {
+    if (bad === 0 && type === "script") {
       bad += 1;
       await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>home</title>" });
       return;
@@ -234,18 +242,15 @@ test("a section file answered with the home page is refetched and the section re
   await page.goto("/");
   await expect(page.getByText("Filling up on weekday mornings")).toBeVisible({ timeout: 20_000 });
   expect(bad).toBe(1);
+  expect(refetches).toBe(1); // a reload alone would reuse a bad cached copy
   expect(loads).toBe(2); // the first load, then exactly one reload
   await expect(page.getByText("Could not load the flows section.")).toHaveCount(0);
 });
 
 test("a section file that is really gone reloads the page once, then says so", async ({ page }) => {
-  await page.route("**/assets/FlowsSection-*.js", async (route) => {
-    if (route.request().resourceType() === "script") {
-      await route.fulfill({ status: 404, contentType: "text/html; charset=utf-8", body: "not found" });
-      return;
-    }
-    await route.fulfill({ status: 404, body: "not found" });
-  });
+  await page.route("**/assets/FlowsSection-*.js", (route) =>
+    route.fulfill({ status: 404, contentType: "text/html; charset=utf-8", body: "not found" }),
+  );
   let loads = 0;
   page.on("load", () => {
     loads += 1;
@@ -254,7 +259,51 @@ test("a section file that is really gone reloads the page once, then says so", a
   await expect(page.getByText("Could not load the flows section.")).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(2500);
   expect(loads).toBe(2); // no loop
-  // the rest of the page is still there
+  // still saying so after the reload, with the rest of the page there
+  await expect(page.getByText("Could not load the flows section.")).toBeVisible();
   await expect(page.locator("#overview")).toBeVisible();
   await expect(page.locator("main [role='img']:has(svg)").first()).toBeVisible();
+});
+
+test("losing the connection never swaps the page for the browser's error page", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(page.getByText("Filling up on weekday mornings")).toBeVisible({ timeout: 20_000 });
+  let loads = 0;
+  page.on("load", () => {
+    loads += 1;
+  });
+  await context.setOffline(true);
+  // Reaching the map asks for its file, which cannot arrive.
+  await page.locator("#map").scrollIntoViewIfNeeded();
+  await expect(page.getByText("The map hit an error.")).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(2500);
+  expect(loads).toBe(0); // no reload: a reload offline would lose the page
+  expect(page.url()).toMatch(/^http:\/\/localhost/);
+  await expect(page.locator("#overview")).toBeAttached();
+  await expect(page.getByText("Filling up on weekday mornings")).toBeAttached();
+  await context.setOffline(false);
+});
+
+test("the main script answered with a 404 is refetched, and the page appears after one reload", async ({ page }) => {
+  let bad = 0;
+  let refetches = 0;
+  await page.route("**/assets/index-*.js", async (route) => {
+    const type = route.request().resourceType();
+    if (type === "fetch") refetches += 1;
+    if (bad === 0 && type === "script") {
+      bad += 1;
+      await route.fulfill({ status: 404, contentType: "text/html; charset=utf-8", body: "not found" });
+      return;
+    }
+    await route.continue();
+  });
+  let loads = 0;
+  page.on("load", () => {
+    loads += 1;
+  });
+  await page.goto("/");
+  await expect(page.locator("#overview")).toBeVisible({ timeout: 20_000 });
+  expect(bad).toBe(1);
+  expect(refetches).toBe(1);
+  expect(loads).toBe(2);
 });

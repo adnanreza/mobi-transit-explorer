@@ -34,6 +34,53 @@
         }
       })();
     </script>
+    <script>
+      // If the page's main script, or a file it imports, fails to load (a
+      // deploy still spreading across the host's servers), refetch those
+      // files past the cache and reload once. Without this the reader is
+      // left on the pulsing outline with no message. Third-party scripts are
+      // ignored: an ad blocker stopping one must not reload the page.
+      // src/lib/recover-missing-file.ts does the same for files loaded later
+      // and shares the timestamp, so the two cannot reload in turn.
+      (function () {
+        var key = "mte:recovered-at";
+        window.addEventListener(
+          "error",
+          function (event) {
+            var el = event.target;
+            var prefix = location.origin + "/assets/";
+            if (!el || el.tagName !== "SCRIPT" || !el.src || el.src.indexOf(prefix) !== 0) return;
+            try {
+              var last = Number(sessionStorage.getItem(key));
+              if (last && Date.now() - last <= 60000) return;
+              sessionStorage.setItem(key, String(Date.now()));
+            } catch (e) {
+              return;
+            }
+            var urls = [el.src];
+            var links = document.querySelectorAll('link[rel="modulepreload"], link[rel="stylesheet"]');
+            for (var i = 0; i < links.length; i += 1) {
+              if (links[i].href.indexOf(prefix) === 0) urls.push(links[i].href);
+            }
+            var answered = false;
+            var pending = urls.length;
+            urls.forEach(function (url) {
+              fetch(url, { cache: "reload" })
+                .then(function () {
+                  answered = true;
+                })
+                .catch(function () {})
+                .then(function () {
+                  pending -= 1;
+                  // No answer from any of them means the connection is down.
+                  if (pending === 0 && answered) location.reload();
+                });
+            });
+          },
+          true,
+        );
+      })();
+    </script>
     <style>
       /* Boot skeleton: shown from first byte of HTML until React mounts and
          replaces #root's children. On a slow connection this is the pulsing
