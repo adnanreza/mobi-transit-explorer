@@ -160,3 +160,14 @@ describe("Explorer selection clears when station leaves the slice", () => {
     expect(screen.getByText("Select a station")).toBeInTheDocument();
   });
 });
+
+describe("hover label", () => {
+  it("gives a dropped station's 12-month trips as a total, never divided by 12", async () => {
+    // Importing the map module pulls in MapLibre; a cold worker can take a while.
+    const { hoverLabel } = await import("@/components/InteractiveMap");
+    expect(hoverLabel(2358, "t12", true)).toBe("2,358 trips in the last 12 months");
+    expect(hoverLabel(2358, "t12", false)).toBe("197 trips/month");
+    expect(hoverLabel(2358, "2025", true)).toBe("2,358 trips in 2025");
+    expect(hoverLabel(2358, "2025", false)).toBe("2,358 trips in 2025");
+  });
+});

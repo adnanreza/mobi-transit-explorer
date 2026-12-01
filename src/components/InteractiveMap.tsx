@@ -62,6 +62,18 @@ const maxTrips = Math.max(
   ...stationsArtifact.stations.map((s) => s.trailing12.trips),
 );
 
+/** The line under a station's name in its hover popup. A station Mobi has
+ *  dropped ran for only part of the year, so its 12-month trips are given as
+ *  a total: divided by 12 they would understate it by more than half (Spanish
+ *  Banks East: 197 a month on paper, about 470 in the months it was open). */
+export function hoverLabel(trips: number, year: string, offList: boolean): string {
+  const count = trips.toLocaleString("en-CA");
+  if (year !== "t12") return `${count} trips in ${year}`;
+  return offList
+    ? `${count} trips in the last 12 months`
+    : `${Math.round(trips / 12).toLocaleString("en-CA")} trips/month`;
+}
+
 function stationFeatures(year = "t12", maxTransitM: number | null = null): FeatureCollection {
   const slice = stationsArtifact.stations
     .filter((s) => (maxTransitM ? s.nearestTransit.distanceM <= maxTransitM : true))
@@ -80,10 +92,7 @@ function stationFeatures(year = "t12", maxTransitM: number | null = null): Featu
       properties: {
         id: s.id,
         name: s.name,
-        label:
-          year === "t12"
-            ? `${Math.round(trips / 12).toLocaleString("en-CA")} trips/month`
-            : `${trips.toLocaleString("en-CA")} trips in ${year}`,
+        label: hoverLabel(trips, year, Boolean(s.offList)),
         score: s.connector.score,
         leisure: s.leisureSharePct ?? 0,
         offList: s.offList ? 1 : 0,

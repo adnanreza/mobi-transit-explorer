@@ -145,17 +145,17 @@ describe("generated data contracts", () => {
     const off = activeStations - listedStations;
     if (off > 1) {
       expect(card.caption).toContain(
-        `${off} are off Mobi's current list and shown where Mobi last listed them.`,
+        `${listedStations} are on Mobi's current list. ${off} are not, and are shown where Mobi last listed them.`,
       );
     }
     // fixed inputs, so the wording is tested rather than mirrored
     expect(activeStationsCaption(265, 262)).toBe(
       "Stations with trips in the last 12 months and a known location. " +
-        "3 are off Mobi's current list and shown where Mobi last listed them.",
+        "262 are on Mobi's current list. 3 are not, and are shown where Mobi last listed them.",
     );
     expect(activeStationsCaption(263, 262)).toBe(
       "Stations with trips in the last 12 months and a known location. " +
-        "1 is off Mobi's current list and shown where Mobi last listed it.",
+        "262 are on Mobi's current list. 1 is not, and is shown where Mobi last listed it.",
     );
     expect(activeStationsCaption(262, 262)).toBe(
       "Stations with trips in the last 12 months and a known location. " +

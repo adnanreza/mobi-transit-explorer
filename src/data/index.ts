@@ -126,9 +126,12 @@ export function activeStationsCaption(active: number, listed: number): string {
   const rule = "Stations with trips in the last 12 months and a known location.";
   const off = active - listed;
   if (off <= 0) return `${rule} All are on Mobi's current list.`;
+  // The count on Mobi's list is in the caption itself: the card's context
+  // line has not been drawn since the cards lost their footers.
+  const onList = `${listed} are on Mobi's current list.`;
   return off === 1
-    ? `${rule} 1 is off Mobi's current list and shown where Mobi last listed it.`
-    : `${rule} ${off} are off Mobi's current list and shown where Mobi last listed them.`;
+    ? `${rule} ${onList} 1 is not, and is shown where Mobi last listed it.`
+    : `${rule} ${onList} ${off} are not, and are shown where Mobi last listed them.`;
 }
 
 export const overviewMetrics: OverviewMetric[] = [
