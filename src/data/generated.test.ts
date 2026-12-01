@@ -6,24 +6,26 @@ import {
   airquality,
   crashContext,
   ebike,
-  flows,
   forecast,
   generatedOpportunities,
   hourly,
   meta,
   monthly,
-  opportunities,
   overviewMetrics,
   seasonality,
   spanPhrase,
+  weather,
+  yearly,
+} from "@/data";
+import {
+  flows,
+  opportunities,
   stations,
   stationsAll,
   stationsArtifact,
   transitCoverage,
   transitNodes,
-  weather,
-  yearly,
-} from "@/data";
+} from "@/data/stations";
 import { VIEW_H, VIEW_W } from "@/lib/projection";
 
 describe("generated data contracts", () => {

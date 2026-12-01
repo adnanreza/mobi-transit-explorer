@@ -1,9 +1,36 @@
 import path from "node:path";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
+// The headline typeface is only discovered once the stylesheet has loaded and
+// text has been laid out, which puts it a round trip behind everything else.
+// Naming it in the HTML lets the browser fetch it alongside the CSS and JS.
+// The file name carries a content hash, so it is looked up in the bundle.
+function preloadHeadlineFont(): Plugin {
+  return {
+    name: "preload-headline-font",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, ctx) {
+        const font = Object.keys(ctx.bundle ?? {}).find((file) =>
+          /inter-tight-latin-wght-normal-[\w-]+\.woff2$/.test(file),
+        );
+        if (!font) return [];
+        return [
+          {
+            tag: "link",
+            attrs: { rel: "preload", as: "font", type: "font/woff2", href: `/${font}`, crossorigin: "" },
+            injectTo: "head",
+          },
+        ];
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), preloadHeadlineFont()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

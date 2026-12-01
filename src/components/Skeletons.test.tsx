@@ -1,23 +1,26 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ChartSkeleton, MapSkeleton, TableSkeleton } from "@/components/Skeletons";
+import { Ghost, MapSkeleton, SectionGhost } from "@/components/Skeletons";
 
 describe("skeletons", () => {
-  it("ChartSkeleton is a ghost bar chart hidden from assistive tech", () => {
-    const { container } = render(<ChartSkeleton />);
-    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
-    // Ghost columns + axis-label ghosts, all built from the pulse primitive.
-    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
+  it("are hidden from assistive tech", () => {
+    for (const ui of [<Ghost key="g" />, <MapSkeleton key="m" />, <SectionGhost key="s" />]) {
+      const { container, unmount } = render(ui);
+      expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+      unmount();
+    }
   });
 
-  it("MapSkeleton renders and is hidden from assistive tech", () => {
-    const { container } = render(<MapSkeleton />);
-    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
-  });
-
-  it("TableSkeleton renders one ghost card per requested row", () => {
-    const { container } = render(<TableSkeleton rows={3} />);
-    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
-    expect(container.querySelectorAll("ul > li")).toHaveLength(3);
+  it("hold still: nothing in an outline animates", () => {
+    // The page once ran 215 looping pulse animations, most of them off
+    // screen (spec 051). An outline is a placeholder, not a spinner.
+    const { container } = render(
+      <>
+        <Ghost />
+        <MapSkeleton />
+        <SectionGhost />
+      </>,
+    );
+    expect(container.querySelector("[class*='animate-']")).toBeNull();
   });
 });

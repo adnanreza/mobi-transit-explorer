@@ -1,17 +1,16 @@
+import { lazy } from "react";
 import { Bike, Database } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { Explorer } from "@/components/Explorer";
-import { FlowsSection } from "@/components/flows/FlowsSection";
+import { Deferred } from "@/components/Deferred";
 import { Methodology } from "@/components/Methodology";
-import { OpportunityTable } from "@/components/OpportunityTable";
 import { OverviewCards } from "@/components/OverviewCards";
 import { PageSection } from "@/components/PageSection";
-import { PersonalRequests } from "@/components/PersonalRequests";
 import { RealMobiCharts } from "@/components/RealMobiCharts";
 import { Reveal } from "@/components/Reveal";
 import { StorySection } from "@/components/story/StorySection";
 import { WeatherModelBlock } from "@/components/story/WeatherModelBlock";
 import { SectionHeader } from "@/components/SectionHeader";
+import { SectionGhost } from "@/components/Skeletons";
 import { Button } from "@/components/ui/button";
 import {
   meta,
@@ -20,6 +19,21 @@ import {
   sourceYearRange,
   windowLabel,
 } from "@/data";
+
+// These four sections read the per-station and flow data (about 340 KB of
+// JSON between them). Loading them as separate files keeps that weight out of
+// the bundle the hero waits on; they start downloading as soon as the page
+// renders and each shows a still outline until it arrives.
+const FlowsSection = lazy(() =>
+  import("@/components/flows/FlowsSection").then((m) => ({ default: m.FlowsSection })),
+);
+const Explorer = lazy(() => import("@/components/Explorer").then((m) => ({ default: m.Explorer })));
+const OpportunityTable = lazy(() =>
+  import("@/components/OpportunityTable").then((m) => ({ default: m.OpportunityTable })),
+);
+const PersonalRequests = lazy(() =>
+  import("@/components/PersonalRequests").then((m) => ({ default: m.PersonalRequests })),
+);
 
 const navItems = [
   { label: "Overview", href: "#overview" },
@@ -39,20 +53,20 @@ function App() {
   return (
     <AppShell navItems={navItems}>
       <PageSection spacing="hero" className="mx-auto max-w-4xl">
-        <p className="eyebrow motion-safe:animate-fade-up">
+        <p className="eyebrow">
           Mobi bike share · Vancouver · {sourceYearRange}
         </p>
-        <h2 className="mt-5 text-[clamp(2.5rem,7vw,6rem)] font-medium leading-[0.95] tracking-[-0.024em] text-foreground motion-safe:animate-fade-up">
+        <h2 className="mt-5 text-[clamp(2.5rem,7vw,6rem)] font-medium leading-[0.95] tracking-[-0.024em] text-foreground">
           {sourceSpanYearsTitle} of Vancouver,
           <br />
           by bike share.
         </h2>
-        <p className="mt-8 max-w-2xl text-lg leading-8 text-muted-foreground motion-safe:animate-fade-up motion-safe:[animation-delay:120ms] sm:text-xl sm:leading-9">
+        <p className="mt-8 max-w-2xl text-lg leading-8 text-muted-foreground sm:text-xl sm:leading-9">
           {totalTrips} Mobi trips and {millionKm} million kilometres of riding,
           from every monthly trip file Mobi has published. Cleaned and mapped
           against Vancouver's transit network.
         </p>
-        <div className="mt-10 flex flex-wrap items-center gap-8 motion-safe:animate-fade-up motion-safe:[animation-delay:240ms]">
+        <div className="mt-10 flex flex-wrap items-center gap-8">
           <Button asChild variant="cta" className="group">
             <a href="#map">
               See the map
@@ -85,7 +99,7 @@ function App() {
         </PageSection>
       </Reveal>
 
-      <Reveal delay={100}>
+      <Reveal>
         <PageSection id="story" className="space-y-14">
           <SectionHeader
             title={sourceSpanYearsTitle}
@@ -95,7 +109,7 @@ function App() {
         </PageSection>
       </Reveal>
 
-      <Reveal delay={100}>
+      <Reveal>
         <PageSection id="forecast" className="space-y-10">
           <SectionHeader
             title="Forecast"
@@ -105,47 +119,55 @@ function App() {
         </PageSection>
       </Reveal>
 
-      <Reveal delay={100}>
+      <Reveal>
         <PageSection id="flows" className="space-y-10">
           <SectionHeader
             title="Flows"
             description="Bikes don't stay where riders leave them. Where the network fills, where it drains, and the daily work of putting it back."
           />
-          <FlowsSection />
+          <Deferred what="the flows section" fallback={<SectionGhost className="min-h-[80rem]" />}>
+            <FlowsSection />
+          </Deferred>
         </PageSection>
       </Reveal>
 
-      <Reveal delay={100}>
+      <Reveal>
         <PageSection id="map" className="space-y-10">
           <SectionHeader
             title="Map"
             description="Every active station at its true location. Explore trailing-12-month metrics and each station's transit connector profile."
           />
-          <Explorer />
+          <Deferred what="the map section" fallback={<SectionGhost className="min-h-[60rem]" />}>
+            <Explorer />
+          </Deferred>
         </PageSection>
       </Reveal>
 
-      <Reveal delay={200}>
+      <Reveal>
         <PageSection id="opportunities" className="space-y-10">
           <SectionHeader
             title="Signals to validate"
             description="Where the data shows pressure or unrealized transit connections. Patterns worth investigating, ranked from the trailing twelve months of trips."
           />
-          <OpportunityTable />
+          <Deferred what="the signals table" fallback={<SectionGhost className="min-h-[36rem]" />}>
+            <OpportunityTable />
+          </Deferred>
         </PageSection>
       </Reveal>
 
-      <Reveal delay={200}>
+      <Reveal>
         <PageSection id="requests" className="space-y-10">
           <SectionHeader
             title="Personal requests"
             description="Everything above is what the data says. This is what a rider asks: four requests from someone whose commute falls off the bottom edge of the map."
           />
-          <PersonalRequests />
+          <Deferred what="the requests section" fallback={<SectionGhost className="min-h-[40rem]" />}>
+            <PersonalRequests />
+          </Deferred>
         </PageSection>
       </Reveal>
 
-      <Reveal delay={300}>
+      <Reveal>
         <PageSection id="methodology" className="space-y-10">
           <SectionHeader
             title="Methodology"

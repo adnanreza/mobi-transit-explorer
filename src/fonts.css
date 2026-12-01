@@ -1,0 +1,49 @@
+/* The site's two typefaces, cut down to what the page draws.
+
+   The font packages ship a file per script and let the browser pick by
+   unicode-range. Their default stylesheet lists all seven scripts, and two
+   station names (šxʷƛ̓ənəq Xwtl'e7énḵ Square and qəlɬaləməcən leləm) were
+   enough to make every visitor download the 88 KB extended-Latin file for six
+   letters. So:
+
+   - Basic Latin comes from the packages' own files, with their ranges.
+   - Those six letters come from a 2.7 KB cut of the same extended-Latin file
+     (src/assets/fonts, with how it was made). The names still set in Inter
+     Tight; nobody downloads the other 400 glyphs.
+   - Anything else (the comma-above mark in those names, ≈ ≤ ≥) was never in
+     either typeface and falls to the system font, as it always did.
+
+   src/fonts.test.ts fails if the data or the copy gains a letter that neither
+   file covers. */
+
+@font-face {
+  font-family: "Inter Tight Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* names-subset */
+@font-face {
+  font-family: "Inter Tight Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("./assets/fonts/inter-tight-names-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0161, U+019B, U+0259, U+026C, U+02B7, U+1E35;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}

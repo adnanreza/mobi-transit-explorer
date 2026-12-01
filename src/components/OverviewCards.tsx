@@ -1,5 +1,3 @@
-import { Reveal } from "@/components/Reveal";
-import { useCountUp } from "@/hooks/useCountUp";
 import { overviewMetrics } from "@/data";
 import type { OverviewMetric } from "@/types";
 
@@ -20,27 +18,18 @@ export function OverviewCards({ metrics = overviewMetrics }: OverviewCardsProps)
   }
 
   return (
-    <Reveal
-      as="dl"
-      stagger
-      className="grid gap-x-8 gap-y-10 border-t border-border pt-10 sm:grid-cols-2 lg:grid-cols-4"
-    >
+    <dl className="grid gap-x-8 gap-y-10 border-t border-border pt-10 sm:grid-cols-2 lg:grid-cols-4">
       {metrics.map((metric) => (
         <div key={metric.id}>
           <dt className="eyebrow">{metric.label}</dt>
           <dd className="mt-3 text-4xl font-medium tracking-[-0.02em] text-foreground tabular-nums sm:text-5xl">
-            <CountUpValue value={metric.value} />
+            {metric.value}
           </dd>
           <p className="mt-3 max-w-[26ch] text-sm leading-6 text-muted-foreground">
             {metric.caption}
           </p>
         </div>
       ))}
-    </Reveal>
+    </dl>
   );
-}
-
-function CountUpValue({ value }: { value: string }) {
-  const { ref, display } = useCountUp<HTMLSpanElement>(value);
-  return <span ref={ref}>{display}</span>;
 }

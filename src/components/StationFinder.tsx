@@ -1,4 +1,4 @@
-import { stationsArtifact } from "@/data";
+import { stationsArtifact } from "@/data/stations";
 import {
   Select,
   SelectContent,

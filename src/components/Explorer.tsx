@@ -4,17 +4,19 @@ import { MapErrorBoundary } from "@/components/MapErrorBoundary";
 import { MapSkeleton } from "@/components/Skeletons";
 import { StationDetailPanel } from "@/components/StationDetailPanel";
 import { StationFinder } from "@/components/StationFinder";
+import { useNearViewport } from "@/hooks/useScrollReveal";
+import { lastCompleteYear, meta } from "@/data";
 import {
   DOCKED_TRANSIT_RADIUS_M,
-  lastCompleteYear,
-  meta,
   stationsArtifact,
   stationsAll as stations,
   transitCoverage,
-} from "@/data";
+} from "@/data/stations";
 
-// MapLibre is the heaviest dependency in the app; loading it lazily keeps
-// the hero and overview paint-fast.
+// MapLibre is the heaviest dependency in the app (about 275 KB gzipped, plus
+// a WebGL context and tile fetches once it starts). It sits some 10,000 px
+// down the page, so it is neither downloaded nor started until the reader is
+// within a screen of it; a still outline holds its place until then.
 const InteractiveMap = lazy(() => import("@/components/InteractiveMap"));
 
 // Earliest year present in the data (derived from the pipeline meta).
@@ -81,6 +83,16 @@ export function Explorer() {
     initial.stationId,
   );
   const [colorMode, setColorMode] = useState<ColorMode>(initial.colorMode);
+  const { ref: mapSlotRef, near: mapNear } = useNearViewport<HTMLDivElement>("100% 0px");
+  const mapOutline = (
+    <div
+      role="status"
+      aria-label="Loading map"
+      className="h-[560px] overflow-hidden rounded-lg border border-border"
+    >
+      <MapSkeleton />
+    </div>
+  );
 
   useEffect(() => {
     writeUrlState(filters, selectedStationId, colorMode);
@@ -199,19 +211,10 @@ export function Explorer() {
             layout="compact"
           />
         </div>
-        <div className="order-1 xl:order-none">
+        <div ref={mapSlotRef} className="order-1 xl:order-none">
           <MapErrorBoundary>
-            <Suspense
-              fallback={
-                <div
-                  role="status"
-                  aria-label="Loading map"
-                  className="h-[560px] overflow-hidden rounded-lg border border-border"
-                >
-                  <MapSkeleton />
-                </div>
-              }
-            >
+            <Suspense fallback={mapOutline}>
+              {mapNear ? (
               <InteractiveMap
                 selectedStationId={selectedStationId}
                 onStationSelect={setSelectedStationId}
@@ -221,6 +224,9 @@ export function Explorer() {
                 }
                 colorMode={colorMode}
               />
+              ) : (
+                mapOutline
+              )}
             </Suspense>
           </MapErrorBoundary>
         </div>

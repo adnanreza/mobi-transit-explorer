@@ -48,14 +48,19 @@ describe("App", () => {
     }
   });
 
-  it("renders key accessible controls and buttons", () => {
+  it("renders key accessible controls and buttons", async () => {
     render(<App />);
 
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute(
       "href",
       "#main-content",
     );
-    expect(screen.getByRole("button", { name: "Reset filters" })).toBeInTheDocument();
+    // The map section loads as its own file after first paint (spec 051).
+    // A cold test worker can take seconds to transform that file, so wait
+    // well past findBy's one-second default.
+    expect(
+      await screen.findByRole("button", { name: "Reset filters" }, { timeout: 20_000 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Year" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Transit distance" })).toBeInTheDocument();
   });

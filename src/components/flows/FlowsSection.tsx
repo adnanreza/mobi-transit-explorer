@@ -1,10 +1,7 @@
-import { useState } from "react";
-import { Line } from "react-chartjs-2";
-import type { ChartOptions } from "chart.js";
-import { useChartColors, type ChartColors } from "@/components/charts/chartTheme";
-import { ChartReveal } from "@/components/charts/ChartReveal";
+import { useMemo, useState } from "react";
+import { LineChart, type LineSeries } from "@/components/charts/LineChart";
 import { StationFinder } from "@/components/StationFinder";
-import { flows, stationsArtifact } from "@/data";
+import { flows, stationsArtifact } from "@/data/stations";
 import {
   eveningExporters,
   morningImporters,
@@ -17,32 +14,25 @@ import { cn } from "@/lib/utils";
 const HOUR_LABELS = Array.from({ length: 24 }, (_, hour) => `${hour}:00`);
 const DEFAULT_STATION = morningImporters(flows, 1)[0]?.id ?? "0021";
 
-function chartOptions(c: ChartColors): ChartOptions<"line"> {
-  return {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { display: true } },
-    scales: {
-      x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 9 } },
-      y: {
-        beginAtZero: true,
-        grid: { color: c.grid },
-        title: { display: true, text: "bikes per hour (avg)" },
-      },
-    },
-  };
-}
+const oneDecimal = (value: number) => value.toLocaleString("en-CA", { maximumFractionDigits: 1 });
 
 export function FlowsSection() {
-  const testMode = import.meta.env.MODE === "test";
-  const chartColors = useChartColors();
   const [stationId, setStationId] = useState<string>(DEFAULT_STATION);
   const [dayType, setDayType] = useState<DayType>("weekday");
 
   const importers = morningImporters();
   const exporters = eveningExporters();
-  const profile = stationDayProfile(stationId, dayType);
+  const profile = useMemo(() => stationDayProfile(stationId, dayType), [stationId, dayType]);
   const balance = stationBalance(stationId);
+  // Rebuilt only when the station or day type changes, so the chart keeps
+  // its geometry while the pointer moves over it.
+  const profileSeries = useMemo<LineSeries[]>(
+    () => [
+      { label: "Departures (draining)", values: profile?.dep ?? [], tone: "grayStrong", fill: true },
+      { label: "Returns (filling)", values: profile?.ret ?? [], tone: "blue", fill: true },
+    ],
+    [profile],
+  );
   const stationName =
     stationsArtifact.stations.find((s) => s.id === stationId)?.name ?? stationId;
 
@@ -116,52 +106,9 @@ export function FlowsSection() {
         <div
           className="mt-4 h-64 min-w-0 sm:h-72"
           role="img"
-          aria-label={
-            testMode
-              ? "Station flow chart"
-              : `${stationName}: average departures and returns per hour on a typical ${dayType === "weekday" ? "weekday" : "weekend day"}`
-          }
+          aria-label={`${stationName}: average departures and returns per hour on a typical ${dayType === "weekday" ? "weekday" : "weekend day"}`}
         >
-          {testMode ? (
-            <div
-              className="flex h-full items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground"
-            >
-              Station flow chart
-            </div>
-          ) : (
-            // key remounts the chart on every change, replaying the draw
-            // animation — switching stations is visibly a new chart
-            <ChartReveal key={`${stationId}-${dayType}`}>
-              <Line
-                data={{
-                  labels: HOUR_LABELS,
-                  datasets: [
-                    {
-                      label: "Departures (draining)",
-                      data: profile?.dep ?? [],
-                      borderColor: chartColors.grayStrong,
-                      backgroundColor: chartColors.graySoft,
-                      borderWidth: 1.5,
-                      pointRadius: 0,
-                      tension: 0.35,
-                      fill: true,
-                    },
-                    {
-                      label: "Returns (filling)",
-                      data: profile?.ret ?? [],
-                      borderColor: chartColors.blue,
-                      backgroundColor: chartColors.blueSoft,
-                      borderWidth: 1.5,
-                      pointRadius: 0,
-                      tension: 0.35,
-                      fill: true,
-                    },
-                  ],
-                }}
-                options={chartOptions(chartColors)}
-              />
-            </ChartReveal>
-          )}
+          <LineChart labels={HOUR_LABELS} series={profileSeries} formatValue={oneDecimal} yTitle="bikes per hour (avg)" maxXTicks={8} legend />
         </div>
         {balance ? (
           <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground">

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { StationDetailPanel } from "@/components/StationDetailPanel";
-import { crashContext, stations, stationsAll } from "@/data";
+import { crashContext } from "@/data";
+import { stations, stationsAll } from "@/data/stations";
 
 const station = stations[0];
 

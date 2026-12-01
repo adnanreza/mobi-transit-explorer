@@ -78,17 +78,6 @@ const config = {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
-      keyframes: {
-        "fade-up": {
-          "0%": { opacity: "0", transform: "translateY(16px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
-        },
-      },
-      animation: {
-        // `both` holds opacity-0 through animation-delay, which is what makes
-        // a pure-CSS stagger possible
-        "fade-up": "fade-up 650ms cubic-bezier(0.22, 0.61, 0.36, 1) both",
-      },
     },
   },
   plugins: [],

@@ -2,7 +2,7 @@
 // through these functions so tests can drive them with fixtures.
 
 import type { FlowsArtifact, StationFlows } from "@/data/contracts";
-import { flows as defaultFlows, stationsArtifact } from "@/data";
+import { flows as defaultFlows, stationsArtifact } from "@/data/stations";
 
 const nameById = new Map(stationsArtifact.stations.map((s) => [s.id, s.name]));
 

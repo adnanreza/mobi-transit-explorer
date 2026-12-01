@@ -1,5 +1,4 @@
 import { PipelineDiagram } from "@/components/PipelineDiagram";
-import { Reveal } from "@/components/Reveal";
 import {
   airquality,
   crashContext,
@@ -18,7 +17,7 @@ const REPO_URL = "https://github.com/adnanreza/mobi-transit-explorer";
 
 export function Methodology() {
   return (
-    <Reveal stagger className="max-w-3xl space-y-14">
+    <div className="max-w-3xl space-y-14">
       <p className="text-lg leading-8 text-foreground">
         I moved to Vancouver in August 2015 and have never owned a car here.
         I get around by transit, bike share, and walking, with zero regrets
@@ -327,7 +326,7 @@ export function Methodology() {
           </li>
         </ul>
       </Section>
-    </Reveal>
+    </div>
   );
 }
 

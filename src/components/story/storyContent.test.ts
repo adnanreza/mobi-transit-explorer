@@ -1,12 +1,14 @@
 import {
-  chapters,
+  chapterIds,
   ebikeChapter,
   growthChapter,
+  membershipChapter,
   pandemicChapter,
   seasonsChapter,
   smokeChapter,
   weatherChapter,
 } from "@/components/story/storyContent";
+import { purposeChapter } from "@/components/story/purposeContent";
 import type {
   AirQualityArtifact,
   MonthlyRow,
@@ -144,7 +146,18 @@ describe("storyContent derives every number from data", () => {
   });
 
   it("real artifacts produce eight plausible chapters", () => {
-    expect(chapters).toHaveLength(8);
+    const chapters = [
+      growthChapter(),
+      seasonsChapter(),
+      pandemicChapter(),
+      ebikeChapter(),
+      weatherChapter(),
+      smokeChapter(),
+      purposeChapter(),
+      membershipChapter(),
+    ];
+    // The running order names exactly the chapters that exist.
+    expect(chapters.map((chapter) => chapter.id)).toEqual([...chapterIds]);
     for (const chapter of chapters) {
       expect(chapter.headline.length).toBeGreaterThan(10);
       expect(chapter.caption.length).toBeGreaterThan(40);

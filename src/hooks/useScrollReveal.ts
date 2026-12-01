@@ -1,46 +1,68 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-type UseScrollRevealOptions = {
-  threshold?: number;
-  unobserve?: boolean;
-  rootMargin?: string;
-};
+const reducedMotion = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function useScrollReveal<T extends HTMLElement = HTMLDivElement>(
-  options?: UseScrollRevealOptions,
-) {
-  // threshold 0, not a ratio: a fractional threshold can never fire for an
-  // element taller than the viewport (its intersectionRatio maxes out at
-  // viewport/element height), which left whole sections stuck at opacity 0
-  // on phones. Any visible pixel now reveals — the animation is a garnish,
-  // never a gate on content.
-  const { threshold = 0, unobserve = true, rootMargin = "0px" } = options ?? {};
+/** Drives the one fade a section gets as it scrolls into view.
+ *
+ *  Content starts visible and stays visible unless this hook can prove,
+ *  before the first paint, that the element sits below the screen and that
+ *  an observer will be there to bring it back. So a section can never be
+ *  stuck invisible: with no JavaScript, no IntersectionObserver, reduced
+ *  motion, or anything already on screen, it is simply shown.
+ *
+ *  threshold 0, not a ratio: a fractional threshold can never fire for an
+ *  element taller than the viewport, which once left whole sections at
+ *  opacity 0 on phones (spec 039). Any visible pixel reveals. */
+export function useScrollReveal<T extends HTMLElement = HTMLDivElement>() {
   const ref = useRef<T>(null);
-  const [isVisible, setIsVisible] = useState(false);
+  const [state, setState] = useState<"shown" | "pending">("shown");
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || reducedMotion() || !("IntersectionObserver" in window)) return;
+    if (el.getBoundingClientRect().top <= window.innerHeight) return;
+
+    setState("pending");
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setState("shown");
+        observer.disconnect();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return { ref, state };
+}
+
+/** True once the element has come within `margin` of the viewport, and true
+ *  from then on. Used to hold back work that only matters near the screen
+ *  (downloading and starting the map). Tests and browsers without an
+ *  observer get true at once. */
+export function useNearViewport<T extends HTMLElement = HTMLDivElement>(margin = "100% 0px") {
+  const ref = useRef<T>(null);
+  const [near, setNear] = useState(
+    () => import.meta.env.MODE === "test" || !("IntersectionObserver" in window),
+  );
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-
-    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReduced || !("IntersectionObserver" in window)) {
-      setIsVisible(true);
-      return;
-    }
-
+    if (near || !el) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setIsVisible(true);
-          if (unobserve) observer.unobserve(el);
+          setNear(true);
+          observer.disconnect();
         }
       },
-      { threshold, rootMargin },
+      { rootMargin: margin },
     );
-
     observer.observe(el);
     return () => observer.disconnect();
-  }, [threshold, unobserve, rootMargin]);
+  }, [near, margin]);
 
-  return { ref, isVisible };
+  return { ref, near };
 }

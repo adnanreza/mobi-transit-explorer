@@ -9,7 +9,7 @@
  * logic is tested via the Explorer component's state behaviour.
  */
 
-import { stationsArtifact } from "@/data";
+import { stationsArtifact } from "@/data/stations";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
