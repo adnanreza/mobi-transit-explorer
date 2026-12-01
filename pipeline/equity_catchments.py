@@ -23,6 +23,13 @@ Method (all pre-registered in docs/features/048-station-catchment-equity.md):
   - Geometry in EPSG:3157 (NAD83(CSRS) / UTM 10N); buffers quad_segs=64;
     nearest-dock distances haversine, matching the project convention.
 
+Docks come from docs/data/equity-dock-snapshot.json, a committed byte-for-byte
+copy of the Mobi GBFS station_information feed, and from nowhere else. The
+monthly refresh (download.py) rewrites the live copy under data-raw/gbfs/ on
+every run; reading that copy here let a routine data month re-date the study
+(spec 050). Re-dating the study means replacing the frozen file and its
+manifest checksum (reference.equity_dock_snapshot) on purpose.
+
 Hard-fails (the 045/047 pattern: stop rather than guess): manifest checksum
 mismatch on any input, a crosswalk miss, tiling residual above tolerance,
 weights outside [0,1], population reconstruction failure against the
@@ -57,6 +64,24 @@ import census_fetch
 
 OUT = common.REPO_ROOT / "docs" / "data" / "equity-catchments.json"
 CROSSWALK = common.PIPELINE_DIR / "mappings" / "transit-station-names.csv"
+# The study's own frozen dock list (spec 050). Never common.GBFS_DIR: that
+# copy is refreshed by download.py every month.
+DOCK_SNAPSHOT = common.REPO_ROOT / "docs" / "data" / "equity-dock-snapshot.json"
+
+_CENSUS_REMEDY = "run pipeline/census_fetch.py"
+_DOCK_REMEDY = (
+    "restore docs/data/equity-dock-snapshot.json from git; replacing it re-dates "
+    "the study and needs a new reference.equity_dock_snapshot.derived_sha256"
+)
+# Every input, checksummed against the manifest before a row is read:
+# (manifest reference key, checksum field, path, how to restore it).
+INPUTS = [
+    ("statcan_da_boundaries", "derived_sha256", census_fetch.DA_GEOMETRY, _CENSUS_REMEDY),
+    ("statcan_census_profile_2021_bc", "derived_sha256", census_fetch.EXTRACT_PATH, _CENSUS_REMEDY),
+    ("translink_tspr_2025", "sha256", census_fetch.TSPR_CSV, _CENSUS_REMEDY),
+    ("bc_reg_265_2023", "derived_sha256", census_fetch.BCREG_STATIONS, _CENSUS_REMEDY),
+    ("equity_dock_snapshot", "derived_sha256", DOCK_SNAPSHOT, _DOCK_REMEDY),
+]
 
 RADII = (800, 400)
 QUAD_SEGS = 64
@@ -83,21 +108,14 @@ def verify_against_manifest() -> dict:
     """Every input must exist and match its manifest checksum before a row is read."""
     manifest = common.load_manifest()
     reference = manifest.get("reference", {})
-    checks = [
-        ("statcan_da_boundaries", "derived_sha256", census_fetch.DA_GEOMETRY),
-        ("statcan_census_profile_2021_bc", "derived_sha256", census_fetch.EXTRACT_PATH),
-        ("translink_tspr_2025", "sha256", census_fetch.TSPR_CSV),
-        ("bc_reg_265_2023", "derived_sha256", census_fetch.BCREG_STATIONS),
-        ("gbfs_station_information", "sha256", common.GBFS_DIR / "station_information.json"),
-    ]
-    for key, field, path in checks:
+    for key, field, path, remedy in INPUTS:
         entry = reference.get(key)
         if not entry or field not in entry:
-            fail(f"manifest has no reference.{key}.{field}; run pipeline/census_fetch.py first")
+            fail(f"manifest has no reference.{key}.{field}; {remedy}")
         if not path.exists():
-            fail(f"missing {path}; run pipeline/census_fetch.py first")
+            fail(f"missing {path}; {remedy}")
         if common.sha256_file(path) != entry[field]:
-            fail(f"{path.name} does not match its manifest checksum; re-run pipeline/census_fetch.py")
+            fail(f"{path.name} does not match its manifest checksum; {remedy}")
     return reference
 
 
@@ -341,13 +359,11 @@ def main() -> int:
     tree = STRtree(polygons)
     land_union = unary_union(polygons)
 
-    gbfs = json.loads(
-        (common.GBFS_DIR / "station_information.json").read_text(encoding="utf-8")
-    )
+    gbfs = json.loads(DOCK_SNAPSHOT.read_text(encoding="utf-8"))
     docks = gbfs["data"]["stations"]
     dock_coords = [(d["lat"], d["lon"]) for d in docks]
-    # Derived from the feed itself, not hand-written: a refetched snapshot
-    # updates this date on the next regeneration instead of silently rotting.
+    # Derived from the frozen feed's own last_updated, not hand-written: when
+    # the frozen file is replaced on purpose, this date follows it.
     dock_snapshot = datetime.fromtimestamp(gbfs["last_updated"], tz=timezone.utc).date().isoformat()
 
     max_tiling_residual = 0.0
@@ -440,6 +456,10 @@ def main() -> int:
             "quadSegs": QUAD_SEGS,
             "coveredThresholdM": COVERED_THRESHOLD_M,
             "nearestDockMethod": "haversine to all docks in the GBFS snapshot",
+            "dockSource": (
+                "docs/data/equity-dock-snapshot.json, a frozen copy of the Mobi GBFS 2.2 "
+                "station_information feed (spec 050)"
+            ),
             "dockSnapshot": dock_snapshot,
             "dockCount": len(dock_coords),
             "boardings": f"TSPR 2025 CSV, calendar {BOARDINGS_YEAR}, average weekday (M-F)",

@@ -52,7 +52,7 @@ python3 -m venv .venv
 ## Warehouse
 
 `data-warehouse/mobi.duckdb` (not committed) holds a Kimball-style star schema:
-`fact_trips` (8.7M trips), `dim_station`, `dim_date`, `dim_membership`, plus
+`fact_trips` (9.4M trips), `dim_station`, `dim_date`, `dim_membership`, plus
 `etl_metrics` (per-stage row accounting) and the staging tables. Transform
 logic lives in `pipeline/sql/` as plain SQL; `etl.py` only orchestrates.
 Cleaning philosophy: flag suspect rows, drop only the unusable (blank
@@ -82,7 +82,8 @@ regenerated into `docs/data-quality-report.md`.
   "Novemeber 2021" (mapped explicitly in `common.py`), and an unlabeled link
   next to `ALL of 2017` is a duplicate 2017 export without the Account column
   (ignored; the scraper reports it as unrecognized on every run).
-- Stations: Mobi GBFS 2.2 `station_information.json` (Fifteen platform).
+- Stations: Mobi GBFS 2.2 `station_information.json` (Fifteen platform). The
+  equity study reads a frozen copy instead (see Monthly refresh).
 - Geometry: City of Vancouver Open Data (`rapid-transit-stations`,
   `shoreline-2002`), Open Government Licence - Vancouver.
 
@@ -104,3 +105,16 @@ should show the new month plus one refreshed `ec_weather` year and the
 membership labels do not stop the pipeline — check the "Blank / Unknown"
 row of the quality report against the previous month and add rows to
 `mappings/membership_groups.csv` when it jumps.
+
+The equity study (spec 048) reads a frozen dock list, not the live feed.
+`download` rewrites `data-raw/gbfs/station_information.json` on every run;
+`equity_catchments.py` reads docks only from
+`docs/data/equity-dock-snapshot.json`, a committed copy of the feed checked
+against `reference.equity_dock_snapshot.derived_sha256` in the manifest, a key
+no fetcher writes. A routine month therefore leaves
+`docs/data/equity-catchments.json` alone. Re-dating the study is a deliberate
+act: replace that file with a new copy of the feed, record its new sha256 (and
+bytes, docks, `feed_last_updated`) under the same manifest key, rerun
+`equity_catchments.py`, and move the `dockSnapshot` / `dockCount` pins in
+`pipeline/tests/test_equity.py`. The manuscript cites the dock date and count,
+so it changes too (spec 050).

@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-08-12T06:07:59+00:00",
+ "generatedAt": "2026-12-01T03:24:10+00:00",
  "spec": "048",
  "method": {
   "coordinateSource": "BC Reg 265/2023 Schedule (statutory TOA centre points)",
@@ -12,8 +12,9 @@
   "quadSegs": 64,
   "coveredThresholdM": 500,
   "nearestDockMethod": "haversine to all docks in the GBFS snapshot",
-  "dockSnapshot": "2026-07-21",
-  "dockCount": 261,
+  "dockSource": "docs/data/equity-dock-snapshot.json, a frozen copy of the Mobi GBFS 2.2 station_information feed (spec 050)",
+  "dockSnapshot": "2026-12-01",
+  "dockCount": 262,
   "boardings": "TSPR 2025 CSV, calendar 2024, average weekday (M-F)",
   "arealInterpolation": "DA weight = population x (DA area share inside buffer); uniform within-DA density assumed",
   "incomeAggregation": "household-weighted mean of DA median household incomes",
