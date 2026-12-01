@@ -79,7 +79,7 @@ July 2026 ran as a routine month, and the pre-merge review of the diff caught tw
 
 August to October 2026 landed together; the freshness gate caught the monthly GBFS refresh re-dating the equity study's dock list, which is now a frozen, checksummed file of its own ([spec 050](docs/features/050-aug-oct-2026-data.md)).
 
-The station feed that run fetched, on December 1, was the first off-season copy, and Mobi drops seasonal stations from it in winter. The map dropped them too, Spanish Banks East among them. The pipeline now keeps the last listed location of every station in a committed record, and a dropped station stays on the map until its last trip is 12 months old ([spec 054](docs/features/054-station-locations.md)).
+Mobi's station feed lists only the stations Mobi runs today. When Mobi takes a station off the list, for a season or for good, its location goes with it, and so did its place on the map: the copy that run fetched, on December 1, left three stations with trips in the last 12 months off the map, Spanish Banks East among them. The pipeline now keeps the last listed location of every station in a committed record, and a dropped station stays on the map until the data runs 12 months past its last trip ([spec 054](docs/features/054-station-locations.md)).
 
 ## Tests
 
@@ -96,7 +96,7 @@ npm run test:e2e    # Playwright vs the built bundle: theme-flip race, section a
 - Timestamps are hour-rounded at source for rider privacy; April 2019 alone has minutes.
 - Monthly files repeat neighbouring months' trips. These are deduplicated; a trip's month is its departure month.
 - The trip files' temperature is a bike-mounted sensor (0° sentinels, values Vancouver has never reached); weather analysis uses Environment Canada ambient data instead.
-- A station Mobi drops from its station feed stays on the map, at its last listed location, until its last counted trip is 12 months old. Stations that left the feed before this project began keeping it have no location; their trips count in totals only. Stations with recent trips and no known location (event valets, Mobi's workshop, a removed dock) stay off the map; none is placed by estimate. The [data-quality report](docs/data-quality-report.md) names them.
+- A station Mobi drops from its station feed stays on the map, at its last listed location, until the data runs 12 months past its last counted trip. Stations that left the feed before this project began keeping it have no location; their trips count in totals only. Stations with recent trips and no known location (event valets, Mobi's workshop, a removed dock) stay off the map; none is placed by estimate. The [data-quality report](docs/data-quality-report.md) names them.
 - ICBC crash context covers a rolling five-year window of crashes reported to an insurer, for all cyclists rather than Mobi riders, so it is a floor on car-bike conflict near a dock and never a Mobi crash rate.
 - Full accounting: [docs/data-quality-report.md](docs/data-quality-report.md).
 

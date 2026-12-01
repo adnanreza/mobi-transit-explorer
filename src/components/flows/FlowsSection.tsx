@@ -6,6 +6,7 @@ import { flows, stationsArtifact } from "@/data/stations";
 import {
   eveningExporters,
   morningImporters,
+  partYearNote,
   stationBalance,
   stationDayProfile,
   type DayType,
@@ -36,6 +37,7 @@ export function FlowsSection() {
   );
   const stationName =
     stationsArtifact.stations.find((s) => s.id === stationId)?.name ?? stationId;
+  const partYear = partYearNote(stationId);
 
   return (
     <div className="space-y-16">
@@ -133,6 +135,9 @@ export function FlowsSection() {
               : ""}
             .
           </p>
+        ) : null}
+        {partYear ? (
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{partYear}</p>
         ) : null}
       </div>
     </div>

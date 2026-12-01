@@ -34,7 +34,9 @@ export function StationDetailPanel({ station, year }: StationDetailPanelProps) {
 
   return (
     <div className="h-full rounded-lg border border-border p-6">
-      <p className="eyebrow">{station.label}</p>
+      {/* A dropped station's rule label ("Expansion opportunity") would read
+          as advice about a dock Mobi no longer runs. */}
+      <p className="eyebrow">{station.offList ? "Off Mobi's current list" : station.label}</p>
       <h3 className="mt-3 text-xl font-medium tracking-tight text-foreground">
         {station.name}
       </h3>

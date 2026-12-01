@@ -79,3 +79,18 @@ export function stationBalance(
 ): StationFlows | null {
   return artifact.stations.find((s) => s.id === stationId) ?? null;
 }
+
+/** The line under the hourly chart for a station Mobi no longer lists (spec
+ * 054); null for a listed one. The hourly profile divides by every weekday
+ * or weekend day in the window, the arithmetic every station gets, while the
+ * balance sentence averages over the days the station had trips. For a
+ * station that ran part of the year the two read on different bases, so the
+ * page says which is which. */
+export function partYearNote(
+  stationId: string,
+  stations: { id: string; offList?: unknown }[] = stationsArtifact.stations,
+): string | null {
+  return stations.find((s) => s.id === stationId)?.offList
+    ? "Mobi no longer lists this station. Its hourly averages are spread over every day in the 12 months, including days it was closed."
+    : null;
+}

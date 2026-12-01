@@ -4,8 +4,11 @@ The merge is pure and runs on in-memory rows; the download and freshness
 paths run against scratch copies, never the committed record."""
 
 import json
+import re
 import sys
+from datetime import datetime, timezone
 
+import duckdb
 import pytest
 import requests
 
@@ -16,6 +19,8 @@ import station_locations as sl
 T1 = 1783638339  # 2026-07-09T23:05:39Z
 T2 = 1784672129  # 2026-07-21T22:15:29Z
 T3 = 1796091821  # 2026-12-01T02:23:41Z
+T_2100 = 4102444800  # 2100-01-01T00:00:00Z
+NAN, INF = float("nan"), float("inf")
 
 
 def feed(stamp, *stations):
@@ -129,11 +134,55 @@ def test_merge_does_not_modify_its_inputs():
         (feed(T3, {"name": "no id", "lat": 49.2, "lon": -123.1}), "station_id"),
         ([st("0001")], "not a GBFS document"),
         ({"last_updated": T3, "data": ["0001"]}, "lists no stations"),
+        # Junk the review pushed through download_reference (spec 054 fixes).
+        # Each message names the station, so the run log says which row.
+        (feed(T3, st("0001"), st("0002", lat=0, lon=0)), "station 0002 has lat 0, outside"),
+        (feed(T3, st("0001", lat=NAN)), "station 0001 has a lat that is not a finite"),
+        (feed(T3, st("0001", lon=INF)), "station 0001 has a lon that is not a finite"),
+        (feed(T3, st("0001", lat=49.28, lon=123.12)), "station 0001 has lon 123.12, outside"),
+        (feed(T3, st("0001", lat=45.5, lon=-73.6)), "station 0001 has lat 45.5, outside"),
+        (feed(T3, st("1")), "station '1' does not have a four-digit station_id"),
+        (feed(T3, st("00001")), "station '00001' does not have a four-digit"),
+        (feed(T3, st("A001")), "station 'A001' does not have a four-digit"),
+        (feed(T3, st("0001", capacity=16.5)), "station 0001 has a capacity that is not a whole"),
+        (feed(T3, st("0001", capacity="16.0")), "station 0001 has a capacity"),
+        (feed(T3, st("0001", capacity="sixteen")), "station 0001 has a capacity"),
+        (feed(T3, st("0001", capacity=-1)), "station 0001 has a capacity"),
+        (feed(T3, st("0001", capacity=True)), "station 0001 has a capacity"),
+        (feed(T3 * 1000, st("0001")), "is not a time in seconds"),  # milliseconds
+        (feed(T_2100, st("0001")), "more than a day ahead of now"),
     ],
 )
 def test_merge_refuses_a_malformed_copy(copy, message):
-    with pytest.raises(sl.RefusedFeed, match=message):
+    with pytest.raises(sl.RefusedFeed, match=re.escape(message)):
         sl.merge([], copy)
+
+
+def test_merge_accepts_a_capacity_written_as_a_whole_number_string():
+    rows, _ = sl.merge([], feed(T3, st("0001", capacity="16"), st("0002", capacity=" 24 "),
+                                st("0003", capacity=None)))
+    assert [r["capacity"] for r in rows] == ["16", "24", ""]
+
+
+def test_a_stamp_ahead_of_the_clock_is_refused_only_beyond_a_day():
+    now = datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)
+    # 2026-12-01T02:23:41Z is under a day ahead of midnight: the feed's clock
+    # may run a little ahead of ours
+    assert sl.feed_stamp(feed(T3, st("0001")), now) == "2026-12-01T02:23:41Z"
+    earlier = datetime(2026, 11, 29, 0, 0, tzinfo=timezone.utc)
+    with pytest.raises(sl.RefusedFeed, match="more than a day ahead"):
+        sl.merge([], feed(T3, st("0001")), now=earlier)
+
+
+def test_a_future_copy_cannot_lock_out_every_real_one():
+    """The review's case: a copy stamped 2100 used to be accepted, after which
+    every real copy was refused as older. Now the 2100 copy is the refused one
+    and the record keeps taking real copies."""
+    rows, _ = sl.merge([], feed(T2, st("0001")))
+    with pytest.raises(sl.RefusedFeed):
+        sl.merge(rows, feed(T_2100, st("0001")))
+    later, _ = sl.merge(rows, feed(T3, st("0001")))
+    assert later[0]["last_listed"] == "2026-12-01T02:23:41Z"
 
 
 def test_merge_refuses_a_truncated_copy():
@@ -204,14 +253,22 @@ def serve(copy_by_key):
 
 def test_download_reference_merges_a_new_gbfs_copy(scratch, monkeypatch):
     monkeypatch.setattr(download, "fetch_to_file", serve(feed(T3, st("0002"), st("0001"))))
-    manifest = {"reference": {}}
+    manifest = {"trips": {}, "reference": {}}
     assert download.download_reference(manifest) == []
     rows = sl.read()
     assert [r["station_id"] for r in rows] == ["0001", "0002"]
     assert rows[0]["last_listed"] == "2026-12-01T02:23:41Z"
     raw = common.DATA_RAW / "gbfs" / "station_information.json"
     assert manifest["reference"][sl.FEED_KEY]["sha256"] == common.sha256_file(raw)
+    # saved as soon as the GBFS step succeeded, not left to the end of the run
+    assert common.load_manifest()["reference"][sl.FEED_KEY]["sha256"] == common.sha256_file(raw)
     assert not list(raw.parent.glob(".*.tmp"))
+    assert not list(sl.RECORD.parent.glob(".*.tmp"))
+
+
+def five(stamp=T3, **first):
+    """A five-station copy whose first station takes the overrides."""
+    return feed(stamp, st("0000", **first), *[st(f"{i:04d}") for i in range(1, 5)])
 
 
 @pytest.mark.parametrize(
@@ -221,17 +278,31 @@ def test_download_reference_merges_a_new_gbfs_copy(scratch, monkeypatch):
         '{"data": {"stati',  # cut off, but the server said 200
         json.dumps(feed(T3, st("0001"))),  # truncated list: 1 of 5
         json.dumps(feed(T1, *[st(f"{i:04d}") for i in range(5)])),  # older copy
+        # Spec 054 review: junk that used to reach the record
+        json.dumps(five(lat=0, lon=0)),
+        json.dumps(five(lat=NAN)),  # json.dumps writes NaN, json.loads reads it back
+        json.dumps(five(lat=INF)),
+        json.dumps(feed(T3, *[st(str(i)) for i in range(5)])),  # unpadded IDs
+        json.dumps(five(capacity="16.5")),
+        json.dumps(five(capacity="sixteen")),
+        json.dumps(five(stamp=T_2100)),
+        json.dumps(five(stamp=T3 * 1000)),  # a millisecond last_updated
+    ],
+    ids=[
+        "dropped", "cut-off", "truncated", "older", "zero-zero", "nan", "inf",
+        "unpadded-ids", "fractional-capacity", "text-capacity", "year-2100", "milliseconds",
     ],
 )
 def test_a_bad_gbfs_fetch_leaves_feed_manifest_and_record_alone(scratch, monkeypatch, bad):
     monkeypatch.setattr(
         download, "fetch_to_file", serve(feed(T2, *[st(f"{i:04d}") for i in range(5)]))
     )
-    manifest = {"reference": {}}
+    manifest = {"trips": {}, "reference": {}}
     assert download.download_reference(manifest) == []
     raw = common.DATA_RAW / "gbfs" / "station_information.json"
     raw_before = raw.read_bytes()
     record_before = sl.RECORD.read_bytes()
+    manifest_before = common.MANIFEST_PATH.read_bytes()
     entry_before = dict(manifest["reference"][sl.FEED_KEY])
 
     monkeypatch.setattr(download, "fetch_to_file", serve(bad))
@@ -239,8 +310,97 @@ def test_a_bad_gbfs_fetch_leaves_feed_manifest_and_record_alone(scratch, monkeyp
     assert len(failures) == 1 and failures[0].startswith(f"reference {sl.FEED_KEY}:")
     assert raw.read_bytes() == raw_before
     assert sl.RECORD.read_bytes() == record_before
+    assert common.MANIFEST_PATH.read_bytes() == manifest_before
     assert manifest["reference"][sl.FEED_KEY] == entry_before
     assert not list(raw.parent.glob(".*.tmp"))
+
+
+def test_a_record_that_cannot_be_written_leaves_the_old_feed(scratch, monkeypatch):
+    """The record is written before the new copy replaces the old one, so a
+    failed write leaves feed, record and manifest all on the old copy."""
+    monkeypatch.setattr(
+        download, "fetch_to_file", serve(feed(T2, *[st(f"{i:04d}") for i in range(5)]))
+    )
+    manifest = {"trips": {}, "reference": {}}
+    assert download.download_reference(manifest) == []
+    raw = common.DATA_RAW / "gbfs" / "station_information.json"
+    before = (raw.read_bytes(), sl.RECORD.read_bytes(), common.MANIFEST_PATH.read_bytes())
+
+    def disk_full(rows, path=None):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(sl, "write", disk_full)
+    monkeypatch.setattr(
+        download, "fetch_to_file", serve(feed(T3, *[st(f"{i:04d}") for i in range(5)]))
+    )
+    failures = download.download_reference(manifest)
+    assert len(failures) == 1 and "No space left on device" in failures[0]
+    assert (raw.read_bytes(), sl.RECORD.read_bytes(), common.MANIFEST_PATH.read_bytes()) == before
+    assert not list(raw.parent.glob(".*.tmp"))
+
+
+def test_an_interrupt_after_the_gbfs_step_leaves_feed_record_and_manifest_in_step(
+    scratch, monkeypatch
+):
+    """The review's case: an interrupt during a later reference fetch used to
+    leave the feed and record new and the manifest unsaved, after which
+    station_locations.py refused the feed until the next full run."""
+    gbfs = serve(feed(T3, st("0001"), st("0002")))
+
+    def interrupted(url, dest):
+        if url == common.REFERENCE_SOURCES["cov_rapid_transit_stations"]["url"]:
+            raise KeyboardInterrupt
+        return gbfs(url, dest)
+
+    monkeypatch.setattr(download, "fetch_to_file", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        download.download_reference({"trips": {}, "reference": {}})
+
+    raw = common.DATA_RAW / "gbfs" / "station_information.json"
+    saved = common.load_manifest()
+    assert saved["reference"][sl.FEED_KEY]["sha256"] == common.sha256_file(raw)
+    # what station_locations.py and the freshness check do next: the copy on
+    # disk is the manifest's, and merging it changes nothing
+    merged, _ = sl.merge(sl.read(), sl.load_raw_feed(raw, saved))
+    assert sl.render(merged) == sl.RECORD.read_text(encoding="utf-8")
+    assert [r["station_id"] for r in merged] == ["0001", "0002"]
+
+
+def test_the_standalone_merge_reports_a_bad_stamp_instead_of_crashing(
+    scratch, monkeypatch, capsys
+):
+    """A millisecond last_updated used to raise a bare ValueError traceback."""
+    raw = scratch / "station_information.json"
+    raw.write_text(json.dumps(feed(T3 * 1000, st("0001"))), encoding="utf-8")
+    common.save_manifest({"trips": {}, "reference": {sl.FEED_KEY: {"sha256": common.sha256_file(raw)}}})
+    monkeypatch.setattr(sl, "RAW_FEED", raw)
+    monkeypatch.setattr(sys, "argv", ["station_locations.py", "--check"])
+    assert sl.main() == 1
+    assert "refused: feed last_updated" in capsys.readouterr().err
+
+
+def test_the_freshness_check_reports_a_bad_feed_instead_of_crashing(scratch, monkeypatch):
+    """check_freshness.py catches only RefusedFeed; an infinite latitude used
+    to escape it as a bare ValueError."""
+    import check_freshness
+
+    sl.write(sl.merge([], feed(T2, st("0001")))[0])
+    raw = scratch / "station_information.json"
+    raw.write_text(json.dumps(feed(T3, st("0001", lat=INF))), encoding="utf-8")
+    common.save_manifest({"trips": {}, "reference": {sl.FEED_KEY: {"sha256": common.sha256_file(raw)}}})
+    monkeypatch.setattr(sl, "RAW_FEED", raw)
+    db = scratch / "wh.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute(
+        "CREATE TABLE dim_station (station_id VARCHAR, lat DOUBLE, lon DOUBLE, capacity INTEGER, "
+        "listed_now BOOLEAN, last_listed VARCHAR, missing_since VARCHAR)"
+    )
+    con.execute("INSERT INTO dim_station VALUES ('0001', 49.28, -123.12, 20, true, '2026-07-21T22:15:29Z', NULL)")
+    con.close()
+    problems = check_freshness.check_station_record(db)
+    assert problems == [
+        "the on-disk GBFS copy cannot be merged: station 0001 has a lat that is not a finite number (inf)"
+    ]
 
 
 @pytest.mark.parametrize("flags", [["--skip-reference"], ["--only", "2026-05"]])
@@ -327,7 +487,10 @@ def test_committed_record_is_canonical_sorted_and_unique():
 
 def test_committed_record_holds_the_three_recovered_stations():
     """Spec 054 recovered these from git history of stations.json, which
-    copied the feed's coordinates unrounded."""
+    copied the feed's coordinates unrounded. While a row still carries its
+    git source it must hold exactly the recovered values. Once Mobi lists
+    the station again, a routine merge rewrites the row from the feed
+    (source gbfs, a later last_listed); that must not fail this test."""
     rows = by_id(sl.read())
     expected = {
         "0170": ("49.263962", "-123.112621", "24", "2026-07-09T23:49:13Z",
@@ -339,5 +502,22 @@ def test_committed_record_holds_the_three_recovered_stations():
     }
     for sid, values in expected.items():
         r = rows[sid]
-        assert (r["lat"], r["lon"], r["capacity"], r["last_listed"],
-                r["missing_since"], r["source"]) == values, sid
+        if r["source"].startswith("git:"):
+            assert (r["lat"], r["lon"], r["capacity"], r["last_listed"],
+                    r["missing_since"], r["source"]) == values, sid
+        else:
+            # Re-listed by Mobi since. The brief's rule was "gbfs and no
+            # missing_since"; a station that comes back and is dropped again
+            # (a seasonal dock, next winter) has a missing_since after its new
+            # last_listed, so that is allowed too.
+            assert r["source"] == "gbfs", sid
+            assert r["last_listed"] > values[3], sid
+            assert not r["missing_since"] or r["missing_since"] > r["last_listed"], sid
+
+
+def test_a_location_not_from_the_feed_names_a_commit():
+    """Every row the feed did not write must say which commit its location
+    came from, so a hand-added row cannot carry an estimated location."""
+    for r in sl.read():
+        if r["source"] != "gbfs":
+            assert re.fullmatch(r"git:[0-9a-f]{7,40}", r["source"]), r["station_id"]

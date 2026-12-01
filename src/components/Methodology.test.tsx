@@ -1,7 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { Methodology } from "@/components/Methodology";
-import { airquality, crashContext, forecast, sourceSpanLabel } from "@/data";
-import { meta } from "@/data";
+import {
+  airquality,
+  cannotPlaceSentence,
+  crashContext,
+  forecast,
+  mapCountSentence,
+  meta,
+  offListSentence,
+  sourceSpanLabel,
+} from "@/data";
 
 describe("Methodology", () => {
   it("renders the case-study sections", () => {
@@ -113,25 +121,25 @@ describe("Methodology", () => {
     );
   });
 
-  it("derives the station counts and names the stations it cannot place", () => {
+  it("places the station-list sentences, whatever today's counts are", () => {
+    // The wording is tested on fixed inputs in generated.test.ts; this only
+    // checks the page uses those sentences with the real artifact.
     const { container } = render(<Methodology />);
     const text = (container.textContent ?? "").replace(/\s+/g, " ");
-    const { activeStations, listedStations, stationsEverSeen } = meta.totals;
 
-    expect(text).toContain(
-      `the map shows ${activeStations.toLocaleString("en-CA")} stations, not all ${stationsEverSeen.toLocaleString("en-CA")} ever seen`,
-    );
+    expect(text).toContain(offListSentence(meta));
+    expect(text).toContain(mapCountSentence(meta));
+    const cannotPlace = cannotPlaceSentence(meta);
+    if (cannotPlace) expect(text).toContain(cannotPlace);
     expect(text).not.toContain("312");
-    const { cannotPlace } = meta.stationList;
-    expect(cannotPlace.length).toBeGreaterThan(0);
+    // The list is not called seasonal on one station's evidence, and a
+    // station leaves the map when the data, not the calendar, moves on.
     expect(text).toContain(
-      `${cannotPlace.length} stations with trips in the last 12 months have no known location and stay off the map`,
+      "Mobi's feed lists only the stations it runs today. When Mobi takes a station off " +
+        "the list, for a season or for good, its location goes with it.",
     );
-    for (const s of cannotPlace) expect(text).toContain(s.name);
-    expect(text).toContain(
-      `Today ${activeStations - listedStations} stations are shown that way. ` +
-        `The other ${listedStations} are on Mobi's list as of`,
-    );
+    expect(text).toContain("until the data runs 12 months past its last trip");
+    expect(text).not.toMatch(/in winter|12 months old/);
   });
 
   it("renders the crash context section with its radius sensitivity", () => {

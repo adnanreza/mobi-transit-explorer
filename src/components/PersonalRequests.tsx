@@ -1,14 +1,12 @@
 import { lastCompleteYear, meta, yearly } from "@/data";
-import { stationsArtifact, transitCoverage } from "@/data/stations";
+import { southernmostDocks, stationsArtifact, transitCoverage } from "@/data/stations";
 
 // The rider's counterpart to the Signals section: three asks that are
 // personal, not rule-derived — and labelled that way. The annotations still
 // come from the data so the section can't drift out of date.
 
-const southernmost = [...stationsArtifact.stations]
-  .sort((a, b) => a.lat - b.lat)
-  .slice(0, 2)
-  .map((s) => s.name);
+// Docks Mobi lists today: a station it has dropped is not one (spec 054).
+const southernmost = southernmostDocks(stationsArtifact.stations);
 
 const lastCompleteMix = yearly.find((y) => y.year === lastCompleteYear)?.membershipMix ?? {};
 const mixTotal = Object.values(lastCompleteMix).reduce((a, b) => a + b, 0) || 1;

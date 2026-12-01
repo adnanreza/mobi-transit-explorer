@@ -42,6 +42,12 @@ def write_locations(mappings, rows):
 
 @pytest.fixture
 def env(tmp_path):
+    return make_env(tmp_path)
+
+
+def make_env(tmp_path):
+    """A scratch warehouse with its inputs; a test that compares several
+    warehouses calls this once per folder."""
     data_raw = tmp_path / "data-raw"
     (data_raw / "trips").mkdir(parents=True)
     (data_raw / "geo").mkdir()

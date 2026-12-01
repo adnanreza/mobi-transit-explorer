@@ -403,26 +403,35 @@ SELECT
 FROM v_trip_purpose;
 
 -- Rule-based operational opportunities, each citing its evidence numbers.
--- The stations the rules compare: the published set (spec 054).
+-- The profile covers the published set (spec 054), with listed_now carried
+-- along. The signals are about stations Mobi runs, so both the network
+-- thresholds and the stations a rule can flag are the listed ones only. A
+-- station Mobi has dropped ran part of the year at most: divided by 365 it
+-- would drag the medians down, and it is no use telling Mobi to add docks or
+-- e-bikes at a station it no longer lists.
 CREATE OR REPLACE VIEW v_opportunity_profile AS
 SELECT t.*, s.station_name, s.capacity, s.nearest_transit_station, s.nearest_transit_m,
-       c.connector_score,
+       s.listed_now, c.connector_score,
        t.trips / 365.0 / nullif(s.capacity, 0) AS trips_per_dock_day
 FROM v_station_t12 t
 JOIN v_published_stations s USING (station_id)
 JOIN v_connector c USING (station_id);
 
+CREATE OR REPLACE VIEW v_opportunity_thresholds AS
+SELECT
+  median(trips_per_dock_day) AS med_tpd,
+  median(trips) AS med_trips,
+  quantile_cont(commute_share_pct, 0.75) AS p75_commute,
+  quantile_cont(coalesce(ebike_share_pct, 0), 0.25) AS p25_ebike
+FROM v_opportunity_profile
+WHERE listed_now;
+
 CREATE OR REPLACE VIEW v_opportunities AS
 WITH profile AS (
-  SELECT * FROM v_opportunity_profile
+  SELECT * FROM v_opportunity_profile WHERE listed_now
 ),
 net AS (
-  SELECT
-    median(trips_per_dock_day) AS med_tpd,
-    median(trips) AS med_trips,
-    quantile_cont(commute_share_pct, 0.75) AS p75_commute,
-    quantile_cont(coalesce(ebike_share_pct, 0), 0.25) AS p25_ebike
-  FROM profile
+  SELECT * FROM v_opportunity_thresholds
 ),
 rules AS (
   SELECT p.station_id, p.station_name, 'dock-capacity-pressure' AS rule,

@@ -64,8 +64,8 @@ export type WeatherRow = { tempBandC: number; tripsPerDay: number; daysObserved:
 export type StationDestination = { id: string; name: string; trips: number };
 
 // Present only on a station Mobi no longer lists (spec 054). It is drawn
-// where Mobi last listed it until its last trip is 12 months old. Vancouver
-// dates, YYYY-MM-DD.
+// where Mobi last listed it until the data runs 12 months past its last
+// trip. Vancouver dates, YYYY-MM-DD.
 export type OffListStatus = {
   lastListed: string; // the last copy of Mobi's list that included it
   missingSince: string; // the first copy that did not

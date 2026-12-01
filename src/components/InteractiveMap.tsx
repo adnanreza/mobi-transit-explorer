@@ -4,6 +4,7 @@ import type { Feature, FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MapSkeleton } from "@/components/Skeletons";
 import { useTheme, type Theme } from "@/lib/theme";
+import type { GeneratedStation } from "@/data/contracts";
 import { DOCKED_TRANSIT_RADIUS_M, stationsArtifact, transitCoverage } from "@/data/stations";
 
 type ColorMode = "score" | "leisure" | "coverage";
@@ -36,7 +37,21 @@ const RING_OPACITY: Record<ColorMode, unknown> = {
   coverage: 0.35,
 };
 const strokeOpacity = (mode: ColorMode) => ["case", OFF_LIST, RING_OPACITY[mode], 1];
-const hasOffList = stationsArtifact.stations.some((s) => s.offList);
+
+/** Whether the legend explains the open circle: in every colour mode, as
+ *  long as one is drawn. In coverage mode the ring shares its hue with the
+ *  "Missing" transit ring, so it needs its line there too. */
+export function showOffListLegend(stations: ReadonlyArray<{ offList?: unknown }>): boolean {
+  return stations.some((s) => Boolean(s.offList));
+}
+const hasOffList = showOffListLegend(stationsArtifact.stations);
+
+/** "lng,lat" to four decimals (about 10 m), written on the map container so a
+ *  browser test can read where the camera is without reaching into WebGL. */
+function centerAttribute(map: maplibregl.Map): string {
+  const { lng, lat } = map.getCenter();
+  return `${lng.toFixed(4)},${lat.toFixed(4)}`;
+}
 
 const coveredByName = new Map(
   transitCoverage.map((t) => [t.name, t.nearestDockM <= DOCKED_TRANSIT_RADIUS_M ? 1 : 0]),
@@ -74,8 +89,14 @@ export function hoverLabel(trips: number, year: string, offList: boolean): strin
     : `${Math.round(trips / 12).toLocaleString("en-CA")} trips/month`;
 }
 
-function stationFeatures(year = "t12", maxTransitM: number | null = null): FeatureCollection {
-  const slice = stationsArtifact.stations
+/** The stations layer's features. Exported for its tests, which pass their
+ *  own stations; the map always draws the artifact's. */
+export function stationFeatures(
+  year = "t12",
+  maxTransitM: number | null = null,
+  stations: GeneratedStation[] = stationsArtifact.stations,
+): FeatureCollection {
+  const slice = stations
     .filter((s) => (maxTransitM ? s.nearestTransit.distanceM <= maxTransitM : true))
     .map((s) => ({
       station: s,
@@ -208,11 +229,17 @@ export default function InteractiveMap({
     if (testMode || !containerRef.current) return;
 
     const colors = MAP_COLORS[theme];
+    // A shared link (?station=0801) starts on its station: the selection
+    // effect below runs before the map has loaded and cannot pan it. Only
+    // when no camera is remembered, so a theme flip keeps the viewer's place.
+    const linked = cameraRef.current
+      ? undefined
+      : stationsArtifact.stations.find((s) => s.id === selectionArgsRef.current.selectedStationId);
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: MAP_STYLES[theme],
-      center: cameraRef.current?.center ?? [-123.125, 49.269],
-      zoom: cameraRef.current?.zoom ?? 11.4,
+      center: cameraRef.current?.center ?? (linked ? [linked.lon, linked.lat] : [-123.125, 49.269]),
+      zoom: cameraRef.current?.zoom ?? (linked ? 13 : 11.4),
       minZoom: 9.5,
       maxZoom: 17.5,
       maxBounds: [
@@ -229,6 +256,7 @@ export default function InteractiveMap({
     mapRef.current = map;
     map.on("moveend", () => {
       cameraRef.current = { center: map.getCenter(), zoom: map.getZoom() };
+      map.getContainer().dataset.center = centerAttribute(map);
     });
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: false }),
@@ -357,6 +385,7 @@ export default function InteractiveMap({
         popup.remove();
       });
 
+      map.getContainer().dataset.center = centerAttribute(map);
       loadedRef.current = true;
       setLoaded(true);
     });
@@ -480,7 +509,16 @@ export default function InteractiveMap({
       : colorMode === "leisure"
         ? "Blue intensity = leisure share (%); small dark dots are SkyTrain and Canada Line stations"
         : "Transit stations: filled dot = has a Mobi dock within 500 m; blue ring = missing, no dock within 1 km") +
-    (hasOffList && colorMode !== "coverage" ? `. ${offListLabel}` : "");
+    (hasOffList ? `. ${offListLabel}` : "");
+  const offListLine = hasOffList ? (
+    <p className="flex max-w-[15rem] items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground">
+      <span
+        aria-hidden="true"
+        className="mt-[3px] inline-block h-2 w-2 shrink-0 rounded-full border border-primary"
+      />
+      {offListLabel}
+    </p>
+  ) : null;
 
   return (
     <div className="relative h-[560px]">
@@ -519,6 +557,7 @@ export default function InteractiveMap({
                 />
                 Missing: no Mobi dock within 1 km
               </p>
+              {offListLine}
             </>
           ) : (
             <>
@@ -539,15 +578,7 @@ export default function InteractiveMap({
                   <span className="hidden dark:inline">Light dot</span>: SkyTrain / Canada Line station
                 </span>
               </p>
-              {hasOffList ? (
-                <p className="flex max-w-[15rem] items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground">
-                  <span
-                    aria-hidden="true"
-                    className="mt-[3px] inline-block h-2 w-2 shrink-0 rounded-full border border-primary"
-                  />
-                  {offListLabel}
-                </p>
-              ) : null}
+              {offListLine}
               {selectedStationId ? (
                 <p className="text-[10px] leading-relaxed text-muted-foreground">
                   Ring + lines: selected station and its top destinations

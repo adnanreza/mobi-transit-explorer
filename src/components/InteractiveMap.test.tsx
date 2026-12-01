@@ -171,3 +171,48 @@ describe("hover label", () => {
     expect(hoverLabel(2358, "2025", false)).toBe("2,358 trips in 2025");
   });
 });
+
+// ---------------------------------------------------------------------------
+// The stations layer's features carry each station's list status (spec 054)
+// ---------------------------------------------------------------------------
+
+describe("station features", () => {
+  const OFF = { lastListed: "2026-07-21", missingSince: "2026-11-30", lastTrip: "2026-09-30" };
+  // One listed and one dropped station, so a property forced to 0 or to 1,
+  // or a label that ignores the list, fails here whatever today's data holds.
+  const [first, second] = stationsArtifact.stations;
+  const fixture = [
+    { ...first, offList: undefined },
+    { ...second, offList: OFF },
+  ];
+
+  it("marks a dropped station 1 and a listed one 0, with the matching label", async () => {
+    const { hoverLabel, stationFeatures } = await import("@/components/InteractiveMap");
+    const props = stationFeatures("t12", null, fixture).features.map((f) => f.properties!);
+    expect(props.map((p) => [p.id, p.offList])).toEqual([
+      [first.id, 0],
+      [second.id, 1],
+    ]);
+    expect(props[0].label).toBe(hoverLabel(first.trailing12.trips, "t12", false));
+    expect(props[1].label).toBe(`${second.trailing12.trips.toLocaleString("en-CA")} trips in the last 12 months`);
+  });
+
+  it("follows the artifact for every station on the map", async () => {
+    const { hoverLabel, stationFeatures } = await import("@/components/InteractiveMap");
+    const byId = new Map(stationsArtifact.stations.map((s) => [s.id, s]));
+    const features = stationFeatures().features;
+    expect(features).toHaveLength(stationsArtifact.stations.length);
+    for (const f of features) {
+      const s = byId.get(f.properties!.id)!;
+      expect(f.properties!.offList).toBe(s.offList ? 1 : 0);
+      expect(f.properties!.label).toBe(hoverLabel(s.trailing12.trips, "t12", Boolean(s.offList)));
+    }
+  });
+
+  it("shows the open-circle legend line exactly when an open circle is drawn", async () => {
+    const { showOffListLegend } = await import("@/components/InteractiveMap");
+    expect(showOffListLegend(fixture)).toBe(true);
+    expect(showOffListLegend([fixture[0]])).toBe(false);
+    expect(showOffListLegend([])).toBe(false);
+  });
+});

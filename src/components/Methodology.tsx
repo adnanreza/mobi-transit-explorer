@@ -1,11 +1,13 @@
 import { PipelineDiagram } from "@/components/PipelineDiagram";
 import {
   airquality,
+  cannotPlaceSentence,
   crashContext,
   forecast,
-  longDate,
+  mapCountSentence,
   meta,
   monthYearLabel,
+  offListSentence,
   sourceSpanLabel,
   sourceSpanYearsLabel,
   windowLabel,
@@ -14,21 +16,9 @@ import {
 const formatNumber = (value: number) => value.toLocaleString("en-CA");
 
 // Spec 054: stations on the map that Mobi no longer lists, and stations with
-// recent trips that nothing locates.
-const offListCount = meta.totals.activeStations - meta.totals.listedStations;
-const listedOn = `${formatNumber(meta.totals.listedStations)} are on Mobi's list as of ${longDate(meta.stationList.asOf)}.`;
-const offListSentence =
-  offListCount <= 0
-    ? `None is shown that way today. All ${listedOn}`
-    : `Today ${offListCount === 1 ? "1 station is" : `${offListCount} stations are`} shown that way. The other ${listedOn}`;
-const cannotPlace = meta.stationList.cannotPlace;
-
-/** "A, B and C" */
-function listPhrase(items: string[]): string {
-  return items.length <= 1
-    ? items.join("")
-    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
+// recent trips that nothing locates. The sentences live in @/data, where
+// they are tested on fixed inputs.
+const cannotPlace = cannotPlaceSentence(meta);
 
 const { evaluation, droppedDays } = forecast.modelCard;
 const holdoutYear = Number(evaluation.holdoutStart.slice(0, 4));
@@ -67,11 +57,12 @@ export function Methodology() {
           (Open Government Licence – Vancouver).
         </p>
         <p className="mt-4">
-          Mobi's feed lists only the stations it runs today, and it drops
-          seasonal stations in winter. So the pipeline keeps the last listed
-          location of every station it has seen on that list. A station Mobi
-          drops stays on the map as an open circle at that spot until its last
-          trip is 12 months old. {offListSentence}
+          Mobi's feed lists only the stations it runs today. When Mobi takes a
+          station off the list, for a season or for good, its location goes
+          with it. So the pipeline keeps the last listed location of every
+          station it has seen on that list. A station Mobi drops stays on the
+          map as an open circle at that spot until the data runs 12 months
+          past its last trip. {offListSentence(meta)}
         </p>
       </Section>
 
@@ -376,20 +367,9 @@ export function Methodology() {
           <li>No demographics and no routes. Distances are per-bike odometer readings.</li>
           <li>
             Stations that left Mobi's list before this project began keeping it
-            still count in the totals but have no known location, so the map shows{" "}
-            {formatNumber(meta.totals.activeStations)} stations, not all{" "}
-            {formatNumber(meta.totals.stationsEverSeen)} ever seen.
-            {cannotPlace.length > 0 && (
-              <>
-                {" "}
-                {cannotPlace.length === 1
-                  ? "1 station with trips in the last 12 months has"
-                  : `${cannotPlace.length} stations with trips in the last 12 months have`}{" "}
-                no known location and stay off the map:{" "}
-                {listPhrase(cannotPlace.map((s) => s.name))}. No location is
-                estimated.
-              </>
-            )}
+            have no known location. Their trips still count in the totals.{" "}
+            {mapCountSentence(meta)}
+            {cannotPlace && ` ${cannotPlace}`}
           </li>
           <li>
             Temperature correlates with season and daylight; the weather chart

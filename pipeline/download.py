@@ -104,7 +104,15 @@ def download_reference(manifest: dict, *, min_share: float = station_locations.M
     leaves the previous copy, its manifest entry and the station record as
     they were. A new GBFS copy is merged into
     pipeline/mappings/station_locations.csv right here, so `--only` and
-    `--skip-reference` leave the feed and the record alone together."""
+    `--skip-reference` leave the feed and the record alone together.
+
+    The GBFS copy, the record and the manifest must move together: the
+    freshness check and station_locations.py refuse a raw feed whose checksum
+    is not the manifest's. So the record is written before the new copy
+    replaces the old one (a failed write leaves both old), and the manifest is
+    saved as soon as the GBFS step succeeds, not at the end of the run (an
+    interrupt during a later fetch would otherwise leave the feed and record
+    new and the manifest old)."""
     failures = []
     for key, source in common.REFERENCE_SOURCES.items():
         dest = common.DATA_RAW / source["dir"] / source["filename"]
@@ -120,6 +128,7 @@ def download_reference(manifest: dict, *, min_share: float = station_locations.M
                 merged, changes = station_locations.merge(
                     station_locations.read(), feed, min_share=min_share
                 )
+                station_locations.write(merged)
             tmp.replace(dest)
             manifest["reference"][key] = {
                 "url": source["url"],
@@ -130,12 +139,13 @@ def download_reference(manifest: dict, *, min_share: float = station_locations.M
             }
             print(f"reference {key}: {dest.stat().st_size:,} bytes")
             if merged is not None:
-                station_locations.write(merged)
+                common.save_manifest(manifest)
                 for line in station_locations.describe(changes):
                     print(line)
-        except (requests.RequestException, RuntimeError, ValueError) as exc:
+        except (requests.RequestException, RuntimeError, ValueError, OSError) as exc:
             # ValueError covers a copy that is not JSON and a refused merge
-            # (station_locations.RefusedFeed).
+            # (station_locations.RefusedFeed); OSError a record that could not
+            # be written, which leaves the old record and the old feed.
             failures.append(f"reference {key}: {exc}")
         finally:
             tmp.unlink(missing_ok=True)

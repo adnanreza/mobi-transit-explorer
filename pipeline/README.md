@@ -40,7 +40,9 @@ python3 -m venv .venv
 .venv/bin/python pipeline/publish.py
 .venv/bin/python pipeline/geo_publish.py
 
-# 7. Regenerate the committed data-quality report from the warehouse.
+# 7. Regenerate the committed data-quality report from the warehouse. It
+#    reads the publish views the warehouse currently holds, which publish.py
+#    (re)creates from pipeline/sql/50_publish.sql, so run it after step 6.
 .venv/bin/python pipeline/quality_report.py
 
 # 8. Train the ridership model -> src/data/generated/forecast.json.
@@ -138,32 +140,52 @@ date, and the artifact's `dockFeedLastUpdated` gives the full timestamp.
 
 ### The station location record (spec 054)
 
-Mobi's feed lists only the stations it runs today and drops seasonal ones in
-winter, and `download` keeps only the latest copy. So the pipeline keeps
+Mobi's feed lists only the stations it runs today. When Mobi takes a station
+off the list, for a season or for good, its location goes with it, and
+`download` keeps only the latest copy. So the pipeline keeps
 `pipeline/mappings/station_locations.csv`: one row per station any copy has
 listed, with its latest listed location, sorted by `station_id`. Rows are
 never deleted; git holds the history. Columns: `station_id`, `feed_name`,
 `lat`, `lon`, `capacity`, `is_valet`, `is_virtual`, `first_listed` (the
 earliest copy known to list it, not its opening day), `last_listed`,
 `missing_since` (the first copy that did not list it; empty while listed) and
-`source` (`gbfs`, or where a hand-added location came from). Timestamps are
-UTC, from the feed's own `last_updated`. The ETL reads this record and never
-the raw feed, and a station stays on the map while its last counted
-departure is inside the trailing 12 months, listed or not.
+`source` (`gbfs`, or `git:<sha>` for a location recovered from a commit).
+Timestamps are UTC. A merge writes the feed's own `last_updated`. The two
+July 2026 copies that seeded the record were not kept, so their times are the
+manifest's `fetched_at` for those copies instead: `first_listed` on 263 rows,
+`last_listed` on the three recovered rows, and `missing_since` on 0170. The
+ETL reads this record and never the raw feed, and a station stays on the map
+while its last counted departure is inside the trailing 12 months, listed or
+not.
 
 `download` merges each new copy right after fetching it, in
 `download_reference`, so `--only` and `--skip-reference` leave the feed and
 the record alone together. The merge refuses a copy that is empty, lists
 under 80% of the stations listed now (a truncated download), is older than
-the newest copy already merged, or (when run on its own) does not match the
+the newest copy already merged, has a `last_updated` that is not a time in
+seconds or is more than a day ahead of now, has a station whose ID is not
+four digits, whose coordinates are not finite numbers inside the service
+area (latitude 49.14 to 49.38, longitude -123.32 to -122.96) or whose
+capacity is not a whole number, or (when run on its own) does not match the
 manifest's checksum. A refused copy changes nothing: the feed, its manifest
 entry and the record keep their previous state, and the run reports a
-failure. If Mobi really has shrunk the list by a fifth, rerun with
-`download.py --accept-shrink`. To merge the copy already on disk, run
-`.venv/bin/python pipeline/station_locations.py` (`--check` only reports).
-`make check-artifacts` fails if that merge would change the record, if any
-`dim_station` location differs from it, or if any SQL or script other than
-`station_locations.py` and `download.py` reads the raw feed.
+failure naming the station or the stamp. If Mobi really has shrunk the list
+by a fifth, rerun with `download.py --accept-shrink`. The record is written
+before the new copy replaces the old one, and the manifest is saved as soon
+as the GBFS step succeeds. So a record that cannot be written leaves the
+feed, the record and the manifest all on the old copy, and an interrupt
+later in the run leaves all three on the new one. Only an interrupt in the
+moment between writing the record and moving the file into place can still
+split them; rerunning `download.py` puts them back in step. To merge the copy already on
+disk, run `.venv/bin/python pipeline/station_locations.py` (`--check` only
+reports). `make check-artifacts` fails if that merge would change the record,
+if any `dim_station` location differs from it, or if any SQL or script other
+than `station_locations.py` and `download.py` reads the raw feed.
+
+A fresh clone has no `data-raw/gbfs/station_information.json`, so `make
+check-artifacts` cannot pass until `download.py` has run. That run fetches
+today's copy and merges it into the record, so expect a diff in
+`station_locations.csv` and review it as below before rebuilding.
 
 After a full run, `git diff pipeline/mappings/station_locations.csv` should
 show `last_listed` moving to the new copy's time on every listed row, and
@@ -178,8 +200,9 @@ source but no copy in the record lists it), add a row in `station_id` order
 with the coordinates exactly as the source gives them, `last_listed` set to
 when that source last showed the station there, `missing_since` set to the
 first copy known not to list it (or to the newest copy's time if that is the
-best known), and `source` naming the evidence, for example `git:<sha>` for a
-committed artifact. Spec 054 recovered three stations this way from git
+best known), and `source` set to `git:<sha>`, the commit whose artifact holds
+the location (a test refuses any other form, so a row cannot carry a location
+without naming where it came from). Spec 054 recovered three stations this way from git
 history of `src/data/generated/stations.json`, which copied the feed's
 coordinates unrounded. Never estimate a location. Then run
 `station_locations.py --check` (it must report no change), `etl.py --stage

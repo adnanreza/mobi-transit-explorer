@@ -388,9 +388,12 @@ def test_download_reference_leaves_the_frozen_key_alone(tmp_path, monkeypatch):
 
     monkeypatch.setattr(common, "DATA_RAW", tmp_path)
     monkeypatch.setattr(station_locations, "RECORD", tmp_path / "station_locations.csv")
+    # download_reference saves the manifest once the GBFS step succeeds, so
+    # it must be a scratch file too.
+    monkeypatch.setattr(common, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setattr(download, "fetch_to_file", fake_fetch)
     frozen = {"derived_file": "docs/data/equity-dock-snapshot.json", "derived_sha256": "abc"}
-    manifest = {"reference": {"equity_dock_snapshot": dict(frozen)}}
+    manifest = {"trips": {}, "reference": {"equity_dock_snapshot": dict(frozen)}}
     assert download.download_reference(manifest) == []
     assert manifest["reference"]["equity_dock_snapshot"] == frozen
     assert "gbfs_station_information" in manifest["reference"]

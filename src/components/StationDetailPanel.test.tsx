@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { StationDetailPanel } from "@/components/StationDetailPanel";
 import { crashContext, longDate, meta } from "@/data";
-import { stations, stationsAll } from "@/data/stations";
+import { stations, stationsAll, stationsArtifact } from "@/data/stations";
+import type { MobiStation } from "@/types";
 
 const station = stations[0];
 
@@ -85,30 +86,64 @@ describe("StationDetailPanel", () => {
     expect(screen.queryByText(/No cyclist-involved crashes reported/)).toBeNull();
   });
 
+  // A station Mobi has dropped, made from a listed one, so these tests do not
+  // depend on any station being off the list in today's data.
+  const dropped: MobiStation = {
+    ...station,
+    offList: { lastListed: "2026-07-21", missingSince: "2026-11-30", lastTrip: "2026-09-30" },
+  };
+
   it("says when Mobi no longer lists the station, and shows its 12-month total", () => {
-    const offList = stationsAll.find((s) => s.offList);
-    if (!offList) throw new Error("no off-list station in the artifact");
-    render(<StationDetailPanel station={offList} />);
+    render(<StationDetailPanel station={dropped} />);
 
     expect(
       screen.getByText(
         `Not on Mobi's station list as of ${longDate(meta.stationList.asOf)}. ` +
-          `Last trip ${longDate(offList.offList!.lastTrip)}.`,
+          "Last trip September 30, 2026.",
       ),
     ).toBeInTheDocument();
     // a part-year station divided by 12 would read low
     expect(screen.getByText("Trips, last 12 months")).toBeInTheDocument();
-    expect(
-      screen.getByText(offList.trailing12Trips.toLocaleString("en-CA")),
-    ).toBeInTheDocument();
+    // checked against the raw artifact, not the adapter the panel reads
+    const raw = stationsArtifact.stations.find((s) => s.id === station.id)!;
+    expect(screen.getByText(raw.trailing12.trips.toLocaleString("en-CA"))).toBeInTheDocument();
     expect(screen.queryByText("Monthly trips")).toBeNull();
   });
+
+  it("heads a dropped station's panel with the list, not a rule label", () => {
+    render(<StationDetailPanel station={dropped} />);
+
+    expect(screen.getByText("Off Mobi's current list")).toBeInTheDocument();
+    expect(screen.queryByText(station.label)).toBeNull();
+  });
+
+  // Decided from the raw artifact, not the adapter: an adapter that dropped
+  // offList must fail this test, not skip it.
+  it.skipIf(!stationsArtifact.stations.some((s) => s.offList))(
+    "an off-list station from the artifact shows its note and total",
+    () => {
+      const rawId = stationsArtifact.stations.find((s) => s.offList)!.id;
+      const offList = stationsAll.find((s) => s.id === rawId)!;
+      render(<StationDetailPanel station={offList} />);
+
+      expect(screen.getByText("Off Mobi's current list")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          `Not on Mobi's station list as of ${longDate(meta.stationList.asOf)}. ` +
+            `Last trip ${longDate(stationsArtifact.stations.find((s) => s.id === rawId)!.offList!.lastTrip)}.`,
+        ),
+      ).toBeInTheDocument();
+      const raw = stationsArtifact.stations.find((s) => s.id === offList.id)!;
+      expect(screen.getByText(raw.trailing12.trips.toLocaleString("en-CA"))).toBeInTheDocument();
+    },
+  );
 
   it("says nothing about the list for a station Mobi still lists", () => {
     expect(station.offList).toBeUndefined();
     render(<StationDetailPanel station={station} />);
 
     expect(screen.queryByText(/Not on Mobi's station list/)).toBeNull();
+    expect(screen.queryByText("Off Mobi's current list")).toBeNull();
     expect(screen.getByText("Monthly trips")).toBeInTheDocument();
     expect(screen.queryByText("Trips, last 12 months")).toBeNull();
   });
