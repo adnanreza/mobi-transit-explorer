@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
 import sys
 import tempfile
 import urllib.request
@@ -84,21 +85,30 @@ def download(url: str) -> Path:
     return Path(handle.name)
 
 
+# A DATE_PST stamp: date, a space or T, and a zero-padded 24-hour clock.
+STAMP_SHAPE = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}")
+
+
 def hour_ending_day(stamp: str) -> str:
     """The day a DATE_PST stamp's hour belongs to.
 
     Stamps mark the END of the hour in PST (UTC-8). "2025-06-16 00:00" closes
     the hour from 23:00 to midnight on June 15, so it belongs to June 15,
     where the annual file's own DATE and TIME columns put it ("2025-06-15",
-    "24:00"). Returns "" for a stamp that is not a date.
+    "24:00"). Returns "" for anything that is not a full date-and-hour stamp,
+    so a row in a layout this code has not seen is dropped, not misfiled: a
+    bare date or a "0:00" clock would otherwise come back un-stepped and
+    quietly restore the one-hour slip.
     """
-    day, clock = stamp[:10], stamp[11:]
-    if not clock.startswith("00:"):
-        return day
+    if not STAMP_SHAPE.match(stamp):
+        return ""
     try:
-        return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+        day = date.fromisoformat(stamp[:10])
     except ValueError:
         return ""
+    if stamp[11:13] == "00":
+        day -= timedelta(days=1)
+    return day.isoformat()
 
 
 def normalize(source: Path) -> list[tuple[str, str, float]]:

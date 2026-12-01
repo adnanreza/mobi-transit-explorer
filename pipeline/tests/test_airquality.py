@@ -7,6 +7,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 import airquality_fetch
 import common
 
@@ -125,6 +127,42 @@ def test_year_boundary_keeps_each_day_in_one_file(tmp_path):
         assert hours[("2026-01-02", station)] == 1
     # December 31 and January 1 both count
     assert airquality_fetch.usable_days(annual_out + ytd_out) == 2
+
+
+@pytest.mark.parametrize(
+    ("stamp", "day"),
+    [
+        ("2026-06-15 23:00", "2026-06-15"),
+        ("2026-06-16 00:00", "2026-06-15"),
+        ("2026-06-16 01:00", "2026-06-16"),
+        ("2026-03-01 00:00", "2026-02-28"),  # month start
+        ("2028-03-01 00:00", "2028-02-29"),  # leap day
+        ("2026-01-01 00:00", "2025-12-31"),  # year start
+        ("2026-06-16 00:00:00", "2026-06-15"),  # seconds
+        ("2026-06-16T00:00", "2026-06-15"),
+        ("", ""),
+        ("2026-13-45 00:00", ""),
+        # Shapes the files do not use. Dropped, never returned un-stepped.
+        ("2026-06-16", ""),
+        ("2026-06-16 0:00", ""),
+        ("garbage", ""),
+    ],
+)
+def test_hour_ending_day(stamp, day):
+    """The review of spec 052 found the first tests never stepped back across
+    a month or year start: a version that skipped the step on the 1st, or did
+    the subtraction on the string, passed them all."""
+    assert airquality_fetch.hour_ending_day(stamp) == day
+
+
+def test_annual_row_with_empty_date_takes_the_stepped_back_stamp(tmp_path):
+    src = tmp_path / "annual.csv"
+    write_csv(
+        src,
+        ANNUAL_HEADER,
+        [["2024-03-01 00:00", "", "", "Vancouver Clark Drive", "X", "6.0", "ug/m3"]],
+    )
+    assert airquality_fetch.normalize(src) == [("2024-02-29", "Vancouver Clark Drive", 6.0)]
 
 
 def test_usable_days_requires_both_stations():
