@@ -20,7 +20,8 @@ python3 -m venv .venv
 .venv/bin/python pipeline/scrape_manifest.py
 
 # 2. Download everything in the manifest (trips + GBFS + CoV geodata).
-#    Idempotent: re-runs skip files whose checksums already match.
+#    Idempotent: re-runs skip files whose checksums already match. A new
+#    GBFS copy is merged into pipeline/mappings/station_locations.csv.
 .venv/bin/python pipeline/download.py
 
 # 3. Verify the archive and write data-raw/inventory.md.
@@ -53,7 +54,8 @@ python3 -m venv .venv
 
 `data-warehouse/mobi.duckdb` (not committed) holds a Kimball-style star schema:
 `fact_trips` (9.4M trips), `dim_station`, `dim_date`, `dim_membership`, plus
-`etl_metrics` (per-stage row accounting) and the staging tables. Transform
+`station_locations` (the committed station record as loaded), `etl_metrics`
+(per-stage row accounting) and the staging tables. Transform
 logic lives in `pipeline/sql/` as plain SQL; `etl.py` only orchestrates.
 Cleaning philosophy: flag suspect rows, drop only the unusable (blank
 stations, unparseable timestamps, exact duplicates). The full accounting is
@@ -62,7 +64,10 @@ regenerated into `docs/data-quality-report.md`.
 ## What is committed vs. not
 
 - **Committed:** `pipeline/manifest.json` (period -> Drive ID + SHA-256 + size;
-  the reproducibility contract for the whole archive).
+  the reproducibility contract for the whole archive), and
+  `pipeline/mappings/station_locations.csv` (where every station was last
+  listed; see Monthly refresh). The warehouse reads station locations only
+  from that record, never from the raw feed.
 - **Not committed:** everything under `data-raw/` (~2 GB of raw trip files and
   reference snapshots). Anyone can rebuild it with the two commands above.
 
@@ -82,8 +87,12 @@ regenerated into `docs/data-quality-report.md`.
   "Novemeber 2021" (mapped explicitly in `common.py`), and an unlabeled link
   next to `ALL of 2017` is a duplicate 2017 export without the Account column
   (ignored; the scraper reports it as unrecognized on every run).
-- Stations: Mobi GBFS 2.2 `station_information.json` (Fifteen platform). The
-  equity study reads a frozen copy instead (see Monthly refresh).
+- Stations: Mobi GBFS 2.2 `station_information.json` (Fifteen platform),
+  which its publisher offers under the Open Database License 1.0
+  (ODbL-1.0). `download.py` keeps only the latest copy and merges it into
+  `pipeline/mappings/station_locations.csv`, a database derived from the
+  feed and offered under the same licence. The ETL reads that record. The
+  equity study reads a frozen copy of the feed instead (see Monthly refresh).
 - Geometry: City of Vancouver Open Data (`rapid-transit-stations`,
   `shoreline-2002`), Open Government Licence - Vancouver.
 
@@ -126,3 +135,52 @@ bytes, docks, `feed_last_updated`) under the same manifest key, rerun
 so it changes too (spec 050). `dockSnapshot` is the UTC date of the feed's
 `last_updated`; a copy taken on a Vancouver evening carries the next day's
 date, and the artifact's `dockFeedLastUpdated` gives the full timestamp.
+
+### The station location record (spec 054)
+
+Mobi's feed lists only the stations it runs today and drops seasonal ones in
+winter, and `download` keeps only the latest copy. So the pipeline keeps
+`pipeline/mappings/station_locations.csv`: one row per station any copy has
+listed, with its latest listed location, sorted by `station_id`. Rows are
+never deleted; git holds the history. Columns: `station_id`, `feed_name`,
+`lat`, `lon`, `capacity`, `is_valet`, `is_virtual`, `first_listed` (the
+earliest copy known to list it, not its opening day), `last_listed`,
+`missing_since` (the first copy that did not list it; empty while listed) and
+`source` (`gbfs`, or where a hand-added location came from). Timestamps are
+UTC, from the feed's own `last_updated`. The ETL reads this record and never
+the raw feed, and a station stays on the map while its last counted
+departure is inside the trailing 12 months, listed or not.
+
+`download` merges each new copy right after fetching it, in
+`download_reference`, so `--only` and `--skip-reference` leave the feed and
+the record alone together. The merge refuses a copy that is empty, lists
+under 80% of the stations listed now (a truncated download), is older than
+the newest copy already merged, or (when run on its own) does not match the
+manifest's checksum. A refused copy changes nothing: the feed, its manifest
+entry and the record keep their previous state, and the run reports a
+failure. If Mobi really has shrunk the list by a fifth, rerun with
+`download.py --accept-shrink`. To merge the copy already on disk, run
+`.venv/bin/python pipeline/station_locations.py` (`--check` only reports).
+`make check-artifacts` fails if that merge would change the record, if any
+`dim_station` location differs from it, or if any SQL or script other than
+`station_locations.py` and `download.py` reads the raw feed.
+
+After a full run, `git diff pipeline/mappings/station_locations.csv` should
+show `last_listed` moving to the new copy's time on every listed row, and
+nothing else unless Mobi changed something. The merge prints each change for
+the review: stations new to the record, back on the list, or dropped off it,
+moves over 50 m, and capacity changes. Check each one. A dropped station gets
+`missing_since` and keeps its location; a returning one has `missing_since`
+cleared and keeps its `first_listed`.
+
+To add a location by hand (a station whose location is known from another
+source but no copy in the record lists it), add a row in `station_id` order
+with the coordinates exactly as the source gives them, `last_listed` set to
+when that source last showed the station there, `missing_since` set to the
+first copy known not to list it (or to the newest copy's time if that is the
+best known), and `source` naming the evidence, for example `git:<sha>` for a
+committed artifact. Spec 054 recovered three stations this way from git
+history of `src/data/generated/stations.json`, which copied the feed's
+coordinates unrounded. Never estimate a location. Then run
+`station_locations.py --check` (it must report no change), `etl.py --stage
+conform` and `--stage model`, and the publish steps.

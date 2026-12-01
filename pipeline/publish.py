@@ -17,11 +17,13 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import duckdb
 
 import common
 import icbc_context
+import station_locations
 
 OUT_DIR = common.REPO_ROOT / "src" / "data" / "generated"
 # The guard exists so per-trip data can never reach the bundle, which would be
@@ -50,6 +52,125 @@ def rows(con, sql: str) -> list[dict]:
 
 def one(con, sql: str):
     return con.execute(sql).fetchone()[0]
+
+
+VANCOUVER = ZoneInfo("America/Vancouver")
+
+
+def vancouver_date(stamp: str) -> str:
+    """The Vancouver calendar date of a record timestamp ("...T02:23:41Z")."""
+    return station_locations.parse_stamp(stamp).astimezone(VANCOUVER).date().isoformat()
+
+
+def display_name(full: str | None) -> str:
+    if not full:
+        return "Unknown station"
+    return full.split(" ", 1)[1] if full[:4].isdigit() and " " in full else full
+
+
+def build_stations(con) -> list[dict]:
+    """stations.json's station list: every station in v_published_stations,
+    busiest first. A station Mobi no longer lists carries offList (Vancouver
+    dates); a listed one carries nothing extra (spec 054)."""
+    station_years: dict[str, dict[str, int]] = {}
+    for r in rows(con, "SELECT * FROM v_station_year ORDER BY station_id, year"):
+        station_years.setdefault(r["station_id"], {})[str(r["year"])] = r["trips"]
+
+    name_by_id = {
+        r["station_id"]: r["station_name"]
+        for r in rows(con, "SELECT station_id, station_name FROM dim_station")
+    }
+
+    leisure_by_station = {
+        r["station_id"]: r["leisure_share_pct"]
+        for r in rows(con, "SELECT * FROM v_station_leisure")
+    }
+
+    stations = []
+    for r in rows(con, """
+        SELECT t.*, p.station_name, p.lat, p.lon, p.capacity, p.first_seen,
+               p.nearest_transit_station, p.nearest_transit_m,
+               p.listed_now, p.last_listed, p.missing_since, p.last_departure,
+               c.connector_score, c.comp_transit_proximity, c.comp_trip_volume,
+               c.comp_commute_pattern, c.comp_ebike_share, c.comp_destination_diversity
+        FROM v_published_stations p
+        JOIN v_station_t12 t USING (station_id)
+        JOIN v_connector c USING (station_id)
+        ORDER BY t.trips DESC, t.station_id"""):
+        station = {
+            "id": r["station_id"],
+            "name": display_name(r["station_name"]),
+            "fullName": r["station_name"],
+            "lat": r["lat"],
+            "lon": r["lon"],
+            "capacity": r["capacity"],
+            "firstSeen": str(r["first_seen"])[:7],
+            "leisureSharePct": leisure_by_station.get(r["station_id"]),
+            "tripsByYear": station_years.get(r["station_id"], {}),
+            "trailing12": {
+                "trips": r["trips"],
+                "ebikeSharePct": r["ebike_share_pct"],
+                "commuteSharePct": r["commute_share_pct"],
+                "weekendSharePct": r["weekend_share_pct"],
+                "distinctDestinations": r["distinct_destinations"],
+                "topDestinations": [
+                    {
+                        "id": d["stationId"],
+                        "name": display_name(name_by_id.get(d["stationId"])),
+                        "trips": d["trips"],
+                    }
+                    for d in (r["top_destinations"] or [])
+                ],
+            },
+            "nearestTransit": {
+                "name": r["nearest_transit_station"],
+                "distanceM": r["nearest_transit_m"],
+            },
+            "connector": {
+                "score": r["connector_score"],
+                "components": {
+                    "transitProximity": r["comp_transit_proximity"],
+                    "tripVolume": r["comp_trip_volume"],
+                    "commutePattern": r["comp_commute_pattern"],
+                    "ebikeShare": r["comp_ebike_share"],
+                    "destinationDiversity": r["comp_destination_diversity"],
+                },
+            },
+        }
+        if not r["listed_now"]:
+            station["offList"] = {
+                "lastListed": vancouver_date(r["last_listed"]),
+                "missingSince": vancouver_date(r["missing_since"]),
+                "lastTrip": str(r["last_departure"]),
+            }
+        stations.append(station)
+
+    # One definition, used everywhere: a station the score or the rules saw
+    # and the map did not (or the reverse) would be a second rule.
+    published = {r["station_id"] for r in rows(con, "SELECT station_id FROM v_published_stations")}
+    for view in ("v_connector", "v_opportunity_profile"):
+        seen = {r["station_id"] for r in rows(con, f"SELECT station_id FROM {view}")}
+        if seen != published:
+            raise SystemExit(
+                f"{view} holds {len(seen)} stations but v_published_stations holds "
+                f"{len(published)}; the published set must be defined once"
+            )
+    if {s["id"] for s in stations} != published:
+        raise SystemExit("stations.json does not hold exactly v_published_stations")
+    return stations
+
+
+def build_station_list(con) -> dict:
+    """meta.json's account of the station list: the Vancouver date of the
+    newest copy of Mobi's list in the record, and the stations with recent
+    trips that cannot be placed (spec 054)."""
+    return {
+        "asOf": vancouver_date(one(con, "SELECT max(last_listed) FROM station_locations")),
+        "cannotPlace": [
+            {"id": r["station_id"], "name": display_name(r["station_name"]), "trips": r["trips"]}
+            for r in rows(con, "SELECT * FROM v_unplaced_stations ORDER BY trips DESC, station_id")
+        ],
+    }
 
 
 def build_artifacts(con) -> dict[str, object]:
@@ -103,76 +224,7 @@ def build_artifacts(con) -> dict[str, object]:
         for r in rows(con, "SELECT * FROM v_weather")
     ]
 
-    station_years: dict[str, dict[str, int]] = {}
-    for r in rows(con, "SELECT * FROM v_station_year ORDER BY station_id, year"):
-        station_years.setdefault(r["station_id"], {})[str(r["year"])] = r["trips"]
-
-    name_by_id = {
-        r["station_id"]: r["station_name"]
-        for r in rows(con, "SELECT station_id, station_name FROM dim_station")
-    }
-
-    def display_name(full: str | None) -> str:
-        if not full:
-            return "Unknown station"
-        return full.split(" ", 1)[1] if full[:4].isdigit() and " " in full else full
-
-    leisure_by_station = {
-        r["station_id"]: r["leisure_share_pct"]
-        for r in rows(con, "SELECT * FROM v_station_leisure")
-    }
-
-    stations = []
-    for r in rows(con, """
-        SELECT t.*, s.station_name, s.lat, s.lon, s.capacity, s.first_seen,
-               s.nearest_transit_station, s.nearest_transit_m,
-               c.connector_score, c.comp_transit_proximity, c.comp_trip_volume,
-               c.comp_commute_pattern, c.comp_ebike_share, c.comp_destination_diversity
-        FROM v_station_t12 t
-        JOIN dim_station s USING (station_id)
-        JOIN v_connector c USING (station_id)
-        WHERE s.lat IS NOT NULL AND s.is_active
-        ORDER BY t.trips DESC, t.station_id"""):
-        stations.append({
-            "id": r["station_id"],
-            "name": display_name(r["station_name"]),
-            "fullName": r["station_name"],
-            "lat": r["lat"],
-            "lon": r["lon"],
-            "capacity": r["capacity"],
-            "firstSeen": str(r["first_seen"])[:7],
-            "leisureSharePct": leisure_by_station.get(r["station_id"]),
-            "tripsByYear": station_years.get(r["station_id"], {}),
-            "trailing12": {
-                "trips": r["trips"],
-                "ebikeSharePct": r["ebike_share_pct"],
-                "commuteSharePct": r["commute_share_pct"],
-                "weekendSharePct": r["weekend_share_pct"],
-                "distinctDestinations": r["distinct_destinations"],
-                "topDestinations": [
-                    {
-                        "id": d["stationId"],
-                        "name": display_name(name_by_id.get(d["stationId"])),
-                        "trips": d["trips"],
-                    }
-                    for d in (r["top_destinations"] or [])
-                ],
-            },
-            "nearestTransit": {
-                "name": r["nearest_transit_station"],
-                "distanceM": r["nearest_transit_m"],
-            },
-            "connector": {
-                "score": r["connector_score"],
-                "components": {
-                    "transitProximity": r["comp_transit_proximity"],
-                    "tripVolume": r["comp_trip_volume"],
-                    "commutePattern": r["comp_commute_pattern"],
-                    "ebikeShare": r["comp_ebike_share"],
-                    "destinationDiversity": r["comp_destination_diversity"],
-                },
-            },
-        })
+    stations = build_stations(con)
 
     transit = [
         {
@@ -197,7 +249,7 @@ def build_artifacts(con) -> dict[str, object]:
     ]
 
     # Flows: hourly departure/return profiles + balance stats, limited to the
-    # station set the app already renders (active with coordinates).
+    # station set the app already renders (v_published_stations).
     station_ids = {s["id"] for s in stations}
     flow_profiles: dict[str, dict] = {
         sid: {
@@ -472,9 +524,14 @@ def build_artifacts(con) -> dict[str, object]:
             "trips": sum(y["trips"] for y in yearly),
             "distanceKm": sum(y["distanceKm"] for y in yearly),
             "years": len(yearly),
+            # every station on the map, listed or not (spec 054)
             "activeStations": len(stations),
+            # of those, the ones on Mobi's current list
+            "listedStations": sum(1 for s in stations if "offList" not in s),
+            "stationsEverSeen": one(con, "SELECT count(*) FROM dim_station"),
             "ebikeSharePctLatestYear": yearly[-1]["ebikeSharePct"] if yearly else None,
         },
+        "stationList": build_station_list(con),
         "quality": {
             "rowsLanded": metrics[("extract", "rows_landed")],
             "filesProcessed": metrics[("extract", "files_landed")],
@@ -489,7 +546,7 @@ def build_artifacts(con) -> dict[str, object]:
         },
         "sources": {
             "trips": "https://www.mobibikes.ca/en/system-data",
-            "gbfs": common.REFERENCE_SOURCES["gbfs_station_information"]["url"],
+            "gbfs": station_locations.FEED_URL,
             "cityOfVancouver": "https://opendata.vancouver.ca",
         },
     }

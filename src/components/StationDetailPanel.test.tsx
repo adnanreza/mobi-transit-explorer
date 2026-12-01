@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { StationDetailPanel } from "@/components/StationDetailPanel";
-import { crashContext } from "@/data";
+import { crashContext, longDate, meta } from "@/data";
 import { stations, stationsAll } from "@/data/stations";
 
 const station = stations[0];
@@ -83,6 +83,34 @@ describe("StationDetailPanel", () => {
       screen.getByText(`Crash data is not available for this dock, ${from} to ${to}.`),
     ).toBeInTheDocument();
     expect(screen.queryByText(/No cyclist-involved crashes reported/)).toBeNull();
+  });
+
+  it("says when Mobi no longer lists the station, and shows its 12-month total", () => {
+    const offList = stationsAll.find((s) => s.offList);
+    if (!offList) throw new Error("no off-list station in the artifact");
+    render(<StationDetailPanel station={offList} />);
+
+    expect(
+      screen.getByText(
+        `Not on Mobi's station list as of ${longDate(meta.stationList.asOf)}. ` +
+          `Last trip ${longDate(offList.offList!.lastTrip)}.`,
+      ),
+    ).toBeInTheDocument();
+    // a part-year station divided by 12 would read low
+    expect(screen.getByText("Trips, last 12 months")).toBeInTheDocument();
+    expect(
+      screen.getByText(offList.trailing12Trips.toLocaleString("en-CA")),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Monthly trips")).toBeNull();
+  });
+
+  it("says nothing about the list for a station Mobi still lists", () => {
+    expect(station.offList).toBeUndefined();
+    render(<StationDetailPanel station={station} />);
+
+    expect(screen.queryByText(/Not on Mobi's station list/)).toBeNull();
+    expect(screen.getByText("Monthly trips")).toBeInTheDocument();
+    expect(screen.queryByText("Trips, last 12 months")).toBeNull();
   });
 
   it("renders the station label badge", () => {

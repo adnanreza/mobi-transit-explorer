@@ -1,5 +1,5 @@
 import { MiniTrendChart } from "@/components/charts/MiniTrendChart";
-import { crashContext } from "@/data";
+import { crashContext, longDate, meta } from "@/data";
 import { stationsArtifact } from "@/data/stations";
 import type { MobiStation } from "@/types";
 import { Progress } from "@/components/ui/progress";
@@ -46,6 +46,15 @@ export function StationDetailPanel({ station, year }: StationDetailPanelProps) {
         </p>
       )}
 
+      {/* Spec 054: Mobi dropped this station from its list; the map keeps
+          it where Mobi last listed it while its trips are recent. */}
+      {station.offList && (
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+          Not on Mobi's station list as of {longDate(meta.stationList.asOf)}. Last trip{" "}
+          {longDate(station.offList.lastTrip)}.
+        </p>
+      )}
+
       <p className="mt-3 text-xs text-muted-foreground">
         Trailing 12 months
       </p>
@@ -67,7 +76,16 @@ export function StationDetailPanel({ station, year }: StationDetailPanelProps) {
       </div>
 
       <dl className="mt-6 grid grid-cols-3 gap-4 border-t border-border pt-6">
-        <Stat label="Monthly trips" value={station.monthlyTrips.toLocaleString("en-CA")} />
+        {/* A station that ran part of the year would read low as a monthly
+            average (trips over 12), so it shows the 12-month total. */}
+        {station.offList ? (
+          <Stat
+            label="Trips, last 12 months"
+            value={station.trailing12Trips.toLocaleString("en-CA")}
+          />
+        ) : (
+          <Stat label="Monthly trips" value={station.monthlyTrips.toLocaleString("en-CA")} />
+        )}
         <Stat label="E-bike share" value={`${station.ebikeShare}%`} />
         <Stat label="Trip volume" value={station.tripVolume} />
       </dl>
@@ -172,8 +190,9 @@ function StationFacts({ stationId }: { stationId: string }) {
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  // Values sit on one line even when a label wraps ("Trips, last 12 months").
   return (
-    <div>
+    <div className="flex flex-col justify-between">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-lg font-semibold tracking-tight text-foreground tabular-nums">
         {value}

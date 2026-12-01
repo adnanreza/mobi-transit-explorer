@@ -119,6 +119,8 @@ function toMobiStation(s: GeneratedStation): MobiStation {
     nearbyTransitNode: slug(s.nearestTransit.name),
     connectorScore: s.connector.score,
     monthlyTrips: Math.round(s.trailing12.trips / 12),
+    trailing12Trips: s.trailing12.trips,
+    ...(s.offList ? { offList: s.offList } : {}),
     // proximity index from real distance (0-100); panel copy is revised in 022
     tripsNearTransitPercentage: s.connector.components.transitProximity,
     ebikeShare,

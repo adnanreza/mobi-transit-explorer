@@ -9,8 +9,17 @@ export type Meta = {
     trips: number;
     distanceKm: number;
     years: number;
-    activeStations: number;
+    activeStations: number; // every station on the map, listed or not (spec 054)
+    listedStations: number; // of those, the ones on Mobi's current list
+    stationsEverSeen: number; // every station ID in the trip files
     ebikeSharePctLatestYear: number | null;
+  };
+  // Mobi's station list (spec 054): asOf is the Vancouver date of the newest
+  // copy the pipeline holds; cannotPlace are stations with trips in the last
+  // 12 months that no copy of the list locates, so they are off the map.
+  stationList: {
+    asOf: string; // YYYY-MM-DD
+    cannotPlace: { id: string; name: string; trips: number }[];
   };
   quality: {
     rowsLanded: number;
@@ -54,6 +63,15 @@ export type WeatherRow = { tempBandC: number; tripsPerDay: number; daysObserved:
 
 export type StationDestination = { id: string; name: string; trips: number };
 
+// Present only on a station Mobi no longer lists (spec 054). It is drawn
+// where Mobi last listed it until its last trip is 12 months old. Vancouver
+// dates, YYYY-MM-DD.
+export type OffListStatus = {
+  lastListed: string; // the last copy of Mobi's list that included it
+  missingSince: string; // the first copy that did not
+  lastTrip: string; // its last counted departure
+};
+
 export type GeneratedStation = {
   id: string;
   name: string;
@@ -73,6 +91,7 @@ export type GeneratedStation = {
     topDestinations: StationDestination[];
   };
   nearestTransit: { name: string; distanceM: number };
+  offList?: OffListStatus;
   connector: {
     score: number;
     components: {

@@ -14,7 +14,13 @@ Normalisation rules (so wall-clock timestamps don't trigger false positives):
   - docs/data-quality-report.md: the "Generated … on YYYY-MM-DD …" line is
     replaced with a fixed sentinel on both sides.
 
-Exits non-zero if any artifact differs or is missing.
+Also checks the station location record (spec 054): merging the on-disk GBFS
+copy into pipeline/mappings/station_locations.csv must change nothing, every
+location in dim_station must equal the record's, and no SQL or pipeline
+script other than station_locations.py and download.py may read the raw feed.
+
+Exits non-zero if any artifact differs or is missing, or the record is
+inconsistent.
 
 This is a deliberate RELEASE / CI check, NOT a routine pytest — it requires
 the DuckDB warehouse and data-raw/ to be present, and it takes O(seconds).
@@ -45,6 +51,7 @@ import publish
 import equity_catchments
 import geo_publish
 import quality_report
+import station_locations
 import train_model
 
 _GENERATED_AT_SENTINEL = "__FRESHNESS_CHECK__"
@@ -90,6 +97,55 @@ WAREHOUSE_DEFAULT = common.REPO_ROOT / "data-warehouse" / "mobi.duckdb"
 PUBLISH_NAMES = {f.name for f in COMMITTED_DIR.glob("*.json")} - {"forecast.json"}
 
 
+def check_station_record(db: Path) -> list[str]:
+    """Problems with the station location record; empty when consistent."""
+    problems: list[str] = []
+    committed = station_locations.RECORD.read_text(encoding="utf-8")
+    rows = station_locations.read()
+    try:
+        merged, _ = station_locations.merge(rows, station_locations.load_raw_feed())
+        if station_locations.render(merged) != committed:
+            problems.append(
+                "merging the on-disk GBFS copy changes station_locations.csv; "
+                "run pipeline/station_locations.py and review the diff"
+            )
+    except station_locations.RefusedFeed as exc:
+        problems.append(f"the on-disk GBFS copy cannot be merged: {exc}")
+
+    record = {r["station_id"]: r for r in rows}
+    con = duckdb.connect(str(db), read_only=True)
+    warehouse = con.execute(
+        "SELECT station_id, lat, lon, capacity, listed_now, last_listed, missing_since "
+        "FROM dim_station ORDER BY station_id"
+    ).fetchall()
+    con.close()
+    for sid, lat, lon, capacity, listed_now, last_listed, missing_since in warehouse:
+        row = record.get(sid)
+        if row is None:
+            if lat is not None or lon is not None:
+                problems.append(f"dim_station {sid} has a location the record does not hold")
+            continue
+        expected = (
+            float(row["lat"]), float(row["lon"]),
+            int(row["capacity"]) if row["capacity"] else None,
+            not row["missing_since"], row["last_listed"], row["missing_since"] or None,
+        )
+        if (lat, lon, capacity, listed_now, last_listed, missing_since) != expected:
+            problems.append(
+                f"dim_station {sid} differs from the record: "
+                f"{(lat, lon, capacity, listed_now, last_listed, missing_since)} != {expected}; "
+                "rerun pipeline/etl.py --stage model"
+            )
+
+    readers = station_locations.raw_feed_readers()
+    if readers:
+        problems.append(
+            f"{', '.join(readers)} read the raw GBFS feed; the ETL must read "
+            "pipeline/mappings/station_locations.csv"
+        )
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -107,6 +163,18 @@ def main() -> int:
         return 2
 
     drifted: list[str] = []
+
+    # ------------------------------------------------------------------ #
+    # 0. The station location record (spec 054)
+    # ------------------------------------------------------------------ #
+    print("Checking pipeline/mappings/station_locations.csv …")
+    record_problems = check_station_record(args.db)
+    for problem in record_problems:
+        print(f"  PROBLEM:               {problem}")
+    if record_problems:
+        drifted.append("pipeline/mappings/station_locations.csv")
+    else:
+        print("  ok                     station_locations.csv\n")
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
@@ -263,6 +331,7 @@ def main() -> int:
             "  python pipeline/geo_publish.py\n"
             "  python pipeline/quality_report.py\n"
             "  python pipeline/equity_catchments.py\n"
+            "and, for station_locations.csv, the step its PROBLEM line names.\n"
             "Then commit the updated artifacts.",
             file=sys.stderr,
         )

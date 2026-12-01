@@ -74,6 +74,18 @@ describe("Explorer", () => {
     ).toBeInTheDocument();
   });
 
+  it("a shared link to a station Mobi dropped opens it with the note", async () => {
+    const dropped = stationsAll.find((s) => s.offList);
+    if (!dropped) throw new Error("no off-list station in the artifact");
+    window.history.replaceState(null, "", `/?station=${dropped.id}`);
+    render(<Explorer />);
+    await screen.findByLabelText("Interactive map of Mobi stations", undefined, MAP_WAIT);
+
+    expect(screen.getByRole("heading", { name: dropped.name })).toBeInTheDocument();
+    expect(screen.getByText(/^Not on Mobi's station list as of/)).toBeInTheDocument();
+    expect(window.location.search).toContain(`station=${dropped.id}`);
+  });
+
   it("changing the year filter updates the scope line and URL", async () => {
     render(<Explorer />);
 

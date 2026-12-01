@@ -2,7 +2,10 @@
 -- leading 4-digit prefix of station names ("0154 Kitsilano Beach Park" ->
 -- "0154"); for the mid-2025 files where Mobi removed the prefix entirely,
 -- a crosswalk resolves bare names ("Kitsilano Beach Park") to IDs using the
--- prefixed months (modal ID per name) plus the GBFS feed. A trip's canonical
+-- prefixed months (modal ID per name) plus the feed names in
+-- mappings/station_locations.csv, the committed record of every station
+-- Mobi's GBFS feed has listed (spec 054; the raw feed is never read here).
+-- A trip's canonical
 -- month is its departure month. Suspect measurements are flagged, never
 -- silently removed; the publish stage decides per-measure which flags
 -- invalidate which aggregates.
@@ -31,18 +34,28 @@ modal AS (
   )
   WHERE rn = 1
 ),
-gbfs AS (
-  SELECT trim(s.name) AS station_name, s.station_id
+-- One ID per feed name: the record keeps dropped stations, so a name Mobi
+-- reuses for a new ID could otherwise appear twice and double the trips the
+-- join below resolves. A listed station wins, then the latest listing.
+listed_names AS (
+  SELECT station_name, station_id
   FROM (
-    SELECT unnest(data.stations) AS s
-    FROM read_json_auto(getvariable('data_raw') || '/gbfs/station_information.json')
+    SELECT trim(feed_name) AS station_name, station_id,
+           row_number() OVER (
+             PARTITION BY trim(feed_name)
+             ORDER BY missing_since IS NULL DESC, last_listed DESC, station_id
+           ) AS rn
+    FROM read_csv(getvariable('mappings_dir') || '/station_locations.csv',
+                  header = true, all_varchar = true)
+    WHERE nullif(trim(feed_name), '') IS NOT NULL
   )
+  WHERE rn = 1
 )
 SELECT station_name, station_id FROM modal
 UNION ALL
-SELECT g.station_name, g.station_id
-FROM gbfs g
-WHERE g.station_name NOT IN (SELECT station_name FROM modal);
+SELECT l.station_name, l.station_id
+FROM listed_names l
+WHERE l.station_name NOT IN (SELECT station_name FROM modal);
 
 CREATE OR REPLACE TABLE conformed_trips AS
 WITH prefixed AS (

@@ -20,6 +20,9 @@ def test_report_numbers_are_generated_and_unmapped_surfaces(env):  # noqa: F811
     may = data_raw / "trips" / "2026-05.csv"
     may.write_text(MODERN_HEADER + "\n" + "\n".join(rows) + "\n", encoding="utf-8")
     run_pipeline(con, data_raw, {"2026-05": (may, "csv")})
+    # The station section reads the publish views (spec 054), as the
+    # documented order publish.py -> quality_report.py provides.
+    run_publish_views(con)
 
     report = quality_report.build(con)
     assert "| Landed (extract) | 3 |" in report

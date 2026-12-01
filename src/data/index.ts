@@ -60,6 +60,13 @@ export function monthYearLabel(month: string): string {
   return `${name} ${month.slice(0, 4)}`;
 }
 
+/** "2026-07-08" -> "July 8, 2026". Formatted from the string, never through
+ * Date(): an ISO date parsed as UTC can render as the previous day in
+ * Vancouver. */
+export function longDate(iso: string): string {
+  return `${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
+}
+
 /** "2025-11-01 to 2026-10-31" -> "November 2025 to October 2026" */
 export function monthRangeLabel(range: string): string {
   const [from, to] = range.split(" to ");
@@ -113,6 +120,17 @@ export const sourceSpanYearsTitle =
 
 // --- overview metrics
 
+/** The Active stations caption (spec 054). The count includes stations Mobi
+ * has dropped from its list but riders used in the last 12 months. */
+export function activeStationsCaption(active: number, listed: number): string {
+  const rule = "Stations with trips in the last 12 months and a known location.";
+  const off = active - listed;
+  if (off <= 0) return `${rule} All are on Mobi's current list.`;
+  return off === 1
+    ? `${rule} 1 is off Mobi's current list and shown where Mobi last listed it.`
+    : `${rule} ${off} are off Mobi's current list and shown where Mobi last listed them.`;
+}
+
 export const overviewMetrics: OverviewMetric[] = [
   {
     id: "trips-analyzed",
@@ -134,8 +152,8 @@ export const overviewMetrics: OverviewMetric[] = [
     id: "active-stations",
     label: "Active stations",
     value: String(meta.totals.activeStations),
-    caption: "Stations with trips in the last six months and GBFS coordinates.",
-    context: "GBFS-matched",
+    caption: activeStationsCaption(meta.totals.activeStations, meta.totals.listedStations),
+    context: `${meta.totals.listedStations} on Mobi's current list`,
   },
   {
     id: "ebike-share",

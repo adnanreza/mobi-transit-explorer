@@ -113,6 +113,27 @@ describe("Methodology", () => {
     );
   });
 
+  it("derives the station counts and names the stations it cannot place", () => {
+    const { container } = render(<Methodology />);
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    const { activeStations, listedStations, stationsEverSeen } = meta.totals;
+
+    expect(text).toContain(
+      `the map shows ${activeStations.toLocaleString("en-CA")} stations, not all ${stationsEverSeen.toLocaleString("en-CA")} ever seen`,
+    );
+    expect(text).not.toContain("312");
+    const { cannotPlace } = meta.stationList;
+    expect(cannotPlace.length).toBeGreaterThan(0);
+    expect(text).toContain(
+      `${cannotPlace.length} stations with trips in the last 12 months have no known location and stay off the map`,
+    );
+    for (const s of cannotPlace) expect(text).toContain(s.name);
+    expect(text).toContain(
+      `Today ${activeStations - listedStations} stations are shown that way. ` +
+        `The other ${listedStations} are on Mobi's list as of`,
+    );
+  });
+
   it("renders the crash context section with its radius sensitivity", () => {
     render(<Methodology />);
 

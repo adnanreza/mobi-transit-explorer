@@ -3,6 +3,7 @@
 // before anything renders wrong.
 
 import {
+  activeStationsCaption,
   airquality,
   crashContext,
   ebike,
@@ -10,6 +11,7 @@ import {
   generatedOpportunities,
   hourly,
   lastCompleteYear,
+  longDate,
   meta,
   monthly,
   overviewMetrics,
@@ -86,6 +88,80 @@ describe("generated data contracts", () => {
       );
       expect(Math.abs(recomputed - s.connector.score)).toBeLessThanOrEqual(1);
     }
+  });
+
+  it("stations Mobi dropped stay on the map with dates that make sense (spec 054)", () => {
+    const offList = stationsArtifact.stations.filter((s) => s.offList);
+    // the window the station statistics use: 12 months ending at lastMonth
+    const [y, m] = meta.sourceWindow.lastMonth.split("-").map(Number);
+    const windowStart = m === 12 ? `${y}-01` : `${y - 1}-${String(m + 1).padStart(2, "0")}`;
+    for (const s of offList) {
+      const o = s.offList!;
+      for (const d of [o.lastListed, o.missingSince, o.lastTrip]) {
+        expect(d).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      }
+      expect(o.missingSince > o.lastListed).toBe(true);
+      // still Mobi's list only as of the newest copy
+      expect(o.missingSince <= meta.stationList.asOf).toBe(true);
+      expect(o.lastTrip.slice(0, 7) >= windowStart).toBe(true);
+      expect(o.lastTrip.slice(0, 7) <= meta.sourceWindow.lastMonth).toBe(true);
+      // where Mobi last listed it, inside the service area
+      expect(s.lat).toBeGreaterThan(49.19);
+      expect(s.lat).toBeLessThan(49.32);
+      expect(s.lon).toBeGreaterThan(-123.27);
+      expect(s.lon).toBeLessThan(-123.02);
+      expect(s.trailing12.trips).toBeGreaterThan(0);
+    }
+    // a listed station carries nothing extra
+    for (const s of stationsArtifact.stations.filter((x) => !x.offList)) {
+      expect(Object.keys(s)).not.toContain("offList");
+    }
+  });
+
+  it("station counts in meta agree with the station artifact (spec 054)", () => {
+    const { totals, stationList } = meta;
+    expect(totals.activeStations).toBe(stationsArtifact.stations.length);
+    expect(totals.listedStations).toBe(
+      stationsArtifact.stations.filter((s) => !s.offList).length,
+    );
+    expect(totals.stationsEverSeen).toBeGreaterThanOrEqual(
+      totals.activeStations + stationList.cannotPlace.length,
+    );
+    const ids = new Set(stationsArtifact.stations.map((s) => s.id));
+    for (const s of stationList.cannotPlace) {
+      expect(ids.has(s.id)).toBe(false);
+      expect(s.name.length).toBeGreaterThan(0);
+      expect(s.trips).toBeGreaterThan(0);
+    }
+    expect(stationList.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("the Active stations card counts the map and says how many Mobi dropped", () => {
+    const card = overviewMetrics.find((metric) => metric.id === "active-stations")!;
+    const { activeStations, listedStations } = meta.totals;
+    expect(card.value).toBe(String(activeStations));
+    expect(card.caption).toBe(activeStationsCaption(activeStations, listedStations));
+    expect(card.context).toBe(`${listedStations} on Mobi's current list`);
+    const off = activeStations - listedStations;
+    if (off > 1) {
+      expect(card.caption).toContain(
+        `${off} are off Mobi's current list and shown where Mobi last listed them.`,
+      );
+    }
+    // fixed inputs, so the wording is tested rather than mirrored
+    expect(activeStationsCaption(265, 262)).toBe(
+      "Stations with trips in the last 12 months and a known location. " +
+        "3 are off Mobi's current list and shown where Mobi last listed them.",
+    );
+    expect(activeStationsCaption(263, 262)).toBe(
+      "Stations with trips in the last 12 months and a known location. " +
+        "1 is off Mobi's current list and shown where Mobi last listed it.",
+    );
+    expect(activeStationsCaption(262, 262)).toBe(
+      "Stations with trips in the last 12 months and a known location. " +
+        "All are on Mobi's current list.",
+    );
+    expect(longDate("2026-07-08")).toBe("July 8, 2026");
   });
 
   it("weather bands are ordered, ambient-plausible, and rise with temperature", () => {

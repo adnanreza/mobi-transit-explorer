@@ -9,7 +9,7 @@ I've lived in Vancouver since 2015 and have never owned a car here. Mobi, walkin
 ## What it shows
 
 - **Nine years of change**: growth from 547k annual trips to a 1.23M peak in 2023 (1.1M in 2025), the seasonal wave, the 2020 dip and recovery, e-bikes reaching a third of trips in three years, and how temperature moves ridership.
-- **A zoomable map of the real network**: 262 GBFS-geocoded active stations on a MapLibre basemap, sized by any year's volume (2017 shows the original downtown-only network), scored by transit connection, with shareable URL state.
+- **A zoomable map of the real network**: 265 stations with trips in the last 12 months on a MapLibre basemap, each where Mobi's station feed lists it. The 3 that Mobi has since dropped from the feed are open circles where Mobi last listed them. Dots are sized by any year's volume (2017 shows the original downtown-only network), scored by transit connection, with shareable URL state.
 - **Operational findings that cite their evidence**: dock-capacity pressure, e-bike gaps, and underperforming transit connectors, each derived from an explicit rule.
 
 ## How it's built
@@ -67,7 +67,7 @@ Committed: the source manifest (with a checksum for every monthly file) and the 
 Absorbing a new Mobi release is a run, not a rebuild:
 
 1. `scrape_manifest.py` spots the new Drive file on Mobi's page and adds its period to the checksum manifest.
-2. `download.py` fetches it and pins sha256 + size; `inventory.py` audits the whole archive for gaps and mismatches.
+2. `download.py` fetches it and pins sha256 + size, and merges the new copy of Mobi's station feed into `pipeline/mappings/station_locations.csv`, the committed record of where every station was last listed; `inventory.py` audits the whole archive for gaps and mismatches.
 3. `etl.py --stage all` rebuilds the warehouse. If the file's header doesn't match a known layout, the pipeline **stops loudly** (`UnknownColumns`) until the drift is mapped in `pipeline/mappings/column_eras.json`. Nothing is guessed.
 4. `publish.py` + `train_model.py` + `quality_report.py` regenerate every artifact, and `make check-artifacts` byte-compares the committed output against a fresh run before anything ships.
 5. The site's window copy ("as of …", year ranges, the span phrases, the footer freshness line) derives from `meta.sourceWindow`, so prose updates itself.
@@ -78,6 +78,8 @@ Absorbing a new Mobi release is a run, not a rebuild:
 July 2026 ran as a routine month, and the pre-merge review of the diff caught two things the gates cannot see, a silent PM2.5 source-year rollover and seven unmapped FIFA-season passes, both fixed before shipping ([spec 049](docs/features/049-july-2026-data.md)).
 
 August to October 2026 landed together; the freshness gate caught the monthly GBFS refresh re-dating the equity study's dock list, which is now a frozen, checksummed file of its own ([spec 050](docs/features/050-aug-oct-2026-data.md)).
+
+The station feed that run fetched, on December 1, was the first off-season copy, and Mobi drops seasonal stations from it in winter. The map dropped them too, Spanish Banks East among them. The pipeline now keeps the last listed location of every station in a committed record, and a dropped station stays on the map until its last trip is 12 months old ([spec 054](docs/features/054-station-locations.md)).
 
 ## Tests
 
@@ -94,7 +96,7 @@ npm run test:e2e    # Playwright vs the built bundle: theme-flip race, section a
 - Timestamps are hour-rounded at source for rider privacy; April 2019 alone has minutes.
 - Monthly files repeat neighbouring months' trips. These are deduplicated; a trip's month is its departure month.
 - The trip files' temperature is a bike-mounted sensor (0° sentinels, values Vancouver has never reached); weather analysis uses Environment Canada ambient data instead.
-- Retired stations keep their trips but have no public coordinates.
+- A station Mobi drops from its station feed stays on the map, at its last listed location, until its last counted trip is 12 months old. Stations that left the feed before this project began keeping it have no location; their trips count in totals only. Stations with recent trips and no known location (event valets, Mobi's workshop, a removed dock) stay off the map; none is placed by estimate. The [data-quality report](docs/data-quality-report.md) names them.
 - ICBC crash context covers a rolling five-year window of crashes reported to an insurer, for all cyclists rather than Mobi riders, so it is a floor on car-bike conflict near a dock and never a Mobi crash rate.
 - Full accounting: [docs/data-quality-report.md](docs/data-quality-report.md).
 
@@ -112,7 +114,7 @@ Cloudflare Pages serving `dist/` at [mobi-transit-explorer.adnanreza.com](https:
 
 ## License and credits
 
-**Code** is MIT-licensed (see `LICENSE`). **The MIT license does not extend to data**: the generated files under `src/data/generated/` and `docs/data-quality-report.md` are analysis outputs derived from Vancouver Bike Share Inc. (Mobi) system data, published here solely as source material for this independent, non-commercial analysis under the [Mobi Data License Agreement](https://www.mobibikes.ca/en/system-data); they may not be redistributed for commercial purposes or treated as MIT-licensed. Raw trip data is never committed. The files under `docs/data/` are adapted from Statistics Canada and TransLink open data and carry those licences (below), not MIT, except `docs/data/equity-dock-snapshot.json`, an unmodified copy of Mobi's GBFS `station_information` feed, which its publisher offers under the [Open Database License 1.0](https://spdx.org/licenses/ODbL-1.0.html).
+**Code** is MIT-licensed (see `LICENSE`). **The MIT license does not extend to data**: the generated files under `src/data/generated/` and `docs/data-quality-report.md` are analysis outputs derived from Vancouver Bike Share Inc. (Mobi) system data, published here solely as source material for this independent, non-commercial analysis under the [Mobi Data License Agreement](https://www.mobibikes.ca/en/system-data); they may not be redistributed for commercial purposes or treated as MIT-licensed. Raw trip data is never committed. The files under `docs/data/` are adapted from Statistics Canada and TransLink open data and carry those licences (below), not MIT, except `docs/data/equity-dock-snapshot.json`, an unmodified copy of Mobi's GBFS `station_information` feed, which its publisher offers under the [Open Database License 1.0](https://spdx.org/licenses/ODbL-1.0.html). `pipeline/mappings/station_locations.csv` is derived from the same feed (each station's last listed location, name and capacity) and is offered under the same licence, not MIT.
 
 On acquisition: `pipeline/download.py` mirrors the same publicly linked trip files that appear on VBS's system-data page: the same files a person clicks to download manually. Manually downloading files into `data-raw/` is an equally supported path (the checksum manifest verifies either). Questions about the agreement go to info@mobibikes.ca.
 

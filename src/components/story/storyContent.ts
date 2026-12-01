@@ -13,6 +13,7 @@ import type {
 import {
   airquality,
   lastCompleteYear,
+  longDate,
   monthly,
   seasonality,
   weather,
@@ -130,16 +131,6 @@ export function weatherChapter(rows: WeatherRow[] = weather): Chapter {
   };
 }
 
-const MONTHS_LONG = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-function longDate(iso: string): string {
-  // Formatted from the string, never through Date(): an ISO date parsed as
-  // UTC can render as the previous day in Vancouver.
-  return `${MONTHS_LONG[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
-}
 
 export function smokeChapter(aq: AirQualityArtifact = airquality): Chapter {
   const firstYear = aq.coverage.firstDay?.slice(0, 4) ?? "2017";

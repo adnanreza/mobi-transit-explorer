@@ -24,6 +24,20 @@ const OPACITY_EXPRESSIONS: Record<ColorMode, unknown> = {
   coverage: 0.12,
 };
 
+// Spec 054: a station Mobi no longer lists is an open circle at its last
+// listed location, with the radius unchanged, so the hit target is too. A
+// thin ring at a faint dot's opacity disappears, so the ring follows the
+// mode's opacity but never drops below 0.7; in coverage mode, where every
+// Mobi dot is context, it dims with them.
+const OFF_LIST = ["==", ["get", "offList"], 1];
+const RING_OPACITY: Record<ColorMode, unknown> = {
+  score: ["max", 0.7, OPACITY_EXPRESSIONS.score],
+  leisure: ["max", 0.7, OPACITY_EXPRESSIONS.leisure],
+  coverage: 0.35,
+};
+const strokeOpacity = (mode: ColorMode) => ["case", OFF_LIST, RING_OPACITY[mode], 1];
+const hasOffList = stationsArtifact.stations.some((s) => s.offList);
+
 const coveredByName = new Map(
   transitCoverage.map((t) => [t.name, t.nearestDockM <= DOCKED_TRANSIT_RADIUS_M ? 1 : 0]),
 );
@@ -72,6 +86,7 @@ function stationFeatures(year = "t12", maxTransitM: number | null = null): Featu
             : `${trips.toLocaleString("en-CA")} trips in ${year}`,
         score: s.connector.score,
         leisure: s.leisureSharePct ?? 0,
+        offList: s.offList ? 1 : 0,
         // base radius in px at zoom 11; zoom interpolation scales it.
         // Uses module-level maxTrips (not per-year max) so sizes are
         // comparable across year selections.
@@ -281,10 +296,11 @@ export default function InteractiveMap({
             13, ["*", 1.6, ["get", "r"]],
             16, ["*", 3.2, ["get", "r"]],
           ],
-          "circle-color": colors.accent,
+          "circle-color": ["case", OFF_LIST, "transparent", colors.accent] as never,
           "circle-opacity": ["+", 0.3, ["*", 0.007, ["get", "score"]]],
-          "circle-stroke-color": colors.halo,
-          "circle-stroke-width": 1,
+          "circle-stroke-color": ["case", OFF_LIST, colors.accent, colors.halo] as never,
+          "circle-stroke-width": ["case", OFF_LIST, 1.5, 1] as never,
+          "circle-stroke-opacity": strokeOpacity("score") as never,
         },
       });
 
@@ -380,6 +396,7 @@ export default function InteractiveMap({
       "circle-opacity",
       OPACITY_EXPRESSIONS[colorMode] as never,
     );
+    map.setPaintProperty("stations", "circle-stroke-opacity", strokeOpacity(colorMode) as never);
     map.setPaintProperty(
       "transit-dots",
       "circle-color",
@@ -447,12 +464,14 @@ export default function InteractiveMap({
     );
   }
 
+  const offListLabel = "Open circle: not on Mobi's current list, shown where Mobi last listed it";
   const legendLabel =
-    colorMode === "score"
+    (colorMode === "score"
       ? "Blue intensity = transit-connector score (0–100); small dark dots are SkyTrain and Canada Line stations"
       : colorMode === "leisure"
         ? "Blue intensity = leisure share (%); small dark dots are SkyTrain and Canada Line stations"
-        : "Transit stations: filled dot = has a Mobi dock within 500 m; blue ring = missing, no dock within 1 km";
+        : "Transit stations: filled dot = has a Mobi dock within 500 m; blue ring = missing, no dock within 1 km") +
+    (hasOffList && colorMode !== "coverage" ? `. ${offListLabel}` : "");
 
   return (
     <div className="relative h-[560px]">
@@ -511,6 +530,15 @@ export default function InteractiveMap({
                   <span className="hidden dark:inline">Light dot</span>: SkyTrain / Canada Line station
                 </span>
               </p>
+              {hasOffList ? (
+                <p className="flex max-w-[15rem] items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground">
+                  <span
+                    aria-hidden="true"
+                    className="mt-[3px] inline-block h-2 w-2 shrink-0 rounded-full border border-primary"
+                  />
+                  {offListLabel}
+                </p>
+              ) : null}
               {selectedStationId ? (
                 <p className="text-[10px] leading-relaxed text-muted-foreground">
                   Ring + lines: selected station and its top destinations

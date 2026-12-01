@@ -1,7 +1,9 @@
 """Generate docs/data-quality-report.md from the warehouse.
 
 Every number in the report is queried, never hand-written. Regenerate after
-any ETL run: python pipeline/quality_report.py
+any ETL run, and after publish.py: the station section reads the publish
+views (v_published_stations, v_unplaced_stations) so it states the same rule
+the map uses. python pipeline/quality_report.py
 
 Usage: python pipeline/quality_report.py [--db PATH] [--out PATH]
 """
@@ -122,17 +124,66 @@ def build(con) -> str:
         """SELECT 100.0 * sum(CASE WHEN s.lat IS NOT NULL THEN 1 ELSE 0 END) / count(*)
            FROM fact_trips f LEFT JOIN dim_station s ON f.departure_station_id = s.station_id""",
     )
+    if not q1(con, "SELECT count(*) FROM duckdb_views() WHERE view_name = 'v_published_stations'"):
+        raise SystemExit(
+            "the warehouse has no publish views; run pipeline/publish.py before quality_report.py"
+        )
     with_coords = q1(con, "SELECT count(*) FROM dim_station WHERE lat IS NOT NULL")
     total_stations = q1(con, "SELECT count(*) FROM dim_station")
+    record_rows = q1(con, "SELECT count(*) FROM station_locations")
+    record_listed = q1(con, "SELECT count(*) FROM station_locations WHERE missing_since IS NULL")
+    newest_copy = q1(con, "SELECT max(last_listed) FROM station_locations")
+    t12_first, t12_last = q(con, "SELECT min(trip_month), max(trip_month) FROM v_t12_months")[0]
+    published = q1(con, "SELECT count(*) FROM v_published_stations")
+    # the record's names carry no ID prefix; neither should the report's
+    off_list = q(
+        con,
+        """SELECT station_id, regexp_replace(station_name, '^\\d{4} ', ''),
+                  last_listed, last_departure
+           FROM v_published_stations WHERE NOT listed_now ORDER BY station_id""",
+    )
+    unplaced = q(
+        con,
+        """SELECT station_id, regexp_replace(station_name, '^\\d{4} ', ''),
+                  trips, last_departure
+           FROM v_unplaced_stations ORDER BY trips DESC, station_id""",
+    )
     lines += [
         "",
         "## Station resolution",
         "",
         f"- {total_stations} station IDs appear in {span_phrase(first_month, window_end)} of trips "
-        f"(2017–{window_end[:4]}, as of {window_end[:7]}); "
-        f"{with_coords} resolve to coordinates in the current GBFS feed. "
-        "The remainder are retired stations kept in `dim_station` without geometry.",
-        f"- {coord_cov:.1f}% of trips depart from a station with known coordinates.",
+        f"(2017–{window_end[:4]}, as of {window_end[:7]}); {with_coords} of them have a "
+        "location in `pipeline/mappings/station_locations.csv`, the committed record of "
+        f"where Mobi's GBFS feed last listed each station ({record_rows} rows; the newest "
+        f"copy of the list, {newest_copy}, holds {record_listed}). The other "
+        f"{total_stations - with_coords} have no location: no copy of Mobi's list this "
+        "project holds names them. They stay in `dim_station` without one.",
+        f"- {coord_cov:.1f}% of trips depart from a station with a known location.",
+        f"- The map shows the {published} stations with a counted departure in the "
+        f"trailing 12 months ({t12_first} to {t12_last}) and a known location. "
+        + (
+            f"{len(off_list)} of them are off Mobi's current list and drawn where Mobi "
+            "last listed them: "
+            + "; ".join(
+                f"`{sid}` {name} (last listed {listed}, last counted departure {dep})"
+                for sid, name, listed, dep in off_list
+            )
+            + "."
+            if off_list
+            else "All of them are on Mobi's current list."
+        ),
+        (
+            f"- {len(unplaced)} stations with counted departures in the same window have no "
+            "known location and stay off the map: "
+            + "; ".join(
+                f"`{sid}` {name} ({trips:,} departures, last {dep})"
+                for sid, name, trips, dep in unplaced
+            )
+            + "."
+            if unplaced
+            else "- Every station with counted departures in the same window has a known location."
+        ),
         "",
         "## Membership mapping",
         "",
@@ -258,8 +309,8 @@ def build(con) -> str:
         "from ridership aggregates.",
         "- No rider demographics or route geometry exist in the source; distances "
         "are odometer-style per bike, not path measurements.",
-        "- Retired stations have no public coordinate record; their trips count in "
-        "totals but not in geographic views.",
+        "- Stations that left Mobi's list before this project began keeping it have "
+        "no location; their trips count in totals but not in geographic views.",
         "",
     ]
     return "\n".join(lines)
