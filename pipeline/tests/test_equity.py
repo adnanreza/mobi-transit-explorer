@@ -295,7 +295,7 @@ DOCK_SNAPSHOT = common.REPO_ROOT / "docs" / "data" / "equity-dock-snapshot.json"
 def test_equity_reads_docks_only_from_the_frozen_snapshot():
     """A routine month must not move the study. download.py rewrites
     data-raw/gbfs/station_information.json and reference.gbfs_station_information
-    on every run, so neither may appear anywhere in equity_catchments.py."""
+    on every full run, so neither may appear anywhere in equity_catchments.py."""
     import ast
 
     import equity_catchments
@@ -320,6 +320,11 @@ def test_equity_reads_docks_only_from_the_frozen_snapshot():
     assert "GBFS_DIR" not in attributes | names
     assert "REFERENCE_SOURCES" not in attributes | names
     assert "gbfs_station_information" not in strings
+    # The live file can also be reached by spelling its path out
+    # (common.DATA_RAW / "gbfs" / "station_information.json"); the review of
+    # spec 050 made exactly that change and every test above still passed.
+    assert "DATA_RAW" not in attributes | names
+    assert not {"gbfs", "station_information.json"} & strings
     # download.py writes exactly the REFERENCE_SOURCES keys; the frozen key
     # must never join them or the monthly run would overwrite it.
     assert "equity_dock_snapshot" not in common.REFERENCE_SOURCES
@@ -330,6 +335,17 @@ def test_frozen_dock_snapshot_matches_its_manifest_checksum():
     assert entry["derived_file"] == "docs/data/equity-dock-snapshot.json"
     assert entry["derived_sha256"] == common.sha256_file(DOCK_SNAPSHOT)
     assert entry["bytes"] == DOCK_SNAPSHOT.stat().st_size
+    # The fields a person types when re-dating the study must describe the
+    # file that is actually there.
+    from datetime import datetime, timezone
+
+    feed = json.loads(DOCK_SNAPSHOT.read_text(encoding="utf-8"))
+    stamp = datetime.fromtimestamp(feed["last_updated"], tz=timezone.utc)
+    assert entry["docks"] == len(feed["data"]["stations"])
+    assert datetime.fromisoformat(entry["feed_last_updated"]) == stamp
+    # A verbatim copy of someone else's database is committed here, so its
+    # licence travels with it (the feed's system_information declares ODbL-1.0).
+    assert entry["licence"]["name"] == "Open Database License 1.0"
 
 
 def test_artifact_dock_fields_come_from_the_frozen_snapshot(artifact):
@@ -338,6 +354,7 @@ def test_artifact_dock_fields_come_from_the_frozen_snapshot(artifact):
     feed = json.loads(DOCK_SNAPSHOT.read_text(encoding="utf-8"))
     stamp = datetime.fromtimestamp(feed["last_updated"], tz=timezone.utc)
     assert artifact["method"]["dockSnapshot"] == stamp.date().isoformat()
+    assert artifact["method"]["dockFeedLastUpdated"] == stamp.isoformat(timespec="seconds")
     assert artifact["method"]["dockCount"] == len(feed["data"]["stations"])
 
 

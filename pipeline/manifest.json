@@ -1052,7 +1052,12 @@
       "derived_sha256": "2f8ae266c80d320780f440f99be53758121f9aa7ea8b4f919c1920b57a879295",
       "bytes": 89139,
       "frozen_at": "2026-12-01T03:22:50+00:00",
-      "purpose": "frozen dock list for the spec 048 equity study (spec 050); equity_catchments.py reads only this file and no fetcher writes this key"
+      "purpose": "frozen dock list for the spec 048 equity study (spec 050); equity_catchments.py reads only this file and no fetcher writes this key",
+      "licence": {
+        "name": "Open Database License 1.0",
+        "url": "https://spdx.org/licenses/ODbL-1.0.html",
+        "attribution": "Dock locations from the Mobi by Rogers GBFS feed (Vancouver Bike Share), made available under the Open Database License 1.0."
+      }
     }
   }
 }

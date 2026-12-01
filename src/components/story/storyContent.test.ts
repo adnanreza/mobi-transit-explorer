@@ -96,6 +96,20 @@ describe("storyContent derives every number from data", () => {
       ],
     };
     const chapter = smokeChapter(aq);
+    // Every event here is inside the verified years, so nothing is flagged.
+    expect(chapter.caption).not.toContain("not yet verified");
+    // Days after the last verified year are named as provisional (spec 050).
+    const withProvisional = smokeChapter({
+      ...aq,
+      smokeDayCount: 38,
+      events: [...aq.events, { year: 2025, days: 1, avgDropPct: -9.9 }, { year: 2026, days: 2, avgDropPct: -9.6 }],
+    });
+    expect(withProvisional.caption).toContain(
+      "cannot. 3 of them, in 2025 and 2026, rest on readings the province has not yet verified. Each smoke day",
+    );
+    expect(
+      smokeChapter({ ...aq, events: [...aq.events, { year: 2025, days: 1, avgDropPct: -9.9 }] }).caption,
+    ).toContain("1 of them, in 2025, rests on readings the province has not yet verified.");
     expect(chapter.headline).toBe("Even wildfire smoke barely stops the bikes.");
     expect(chapter.caption).toContain("35 days have met the smoke rule");
     expect(chapter.caption).toContain("the median smoke day ran 5.8% above its month's clear days");

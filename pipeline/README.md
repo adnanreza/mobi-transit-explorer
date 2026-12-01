@@ -92,22 +92,28 @@ regenerated into `docs/data-quality-report.md`.
 When Mobi publishes a new month: rerun the commands above in order
 (`scrape_manifest` → `download` → `inventory` → `etl` → `weather_fetch` →
 `airquality_fetch` → `publish` → `geo_publish` → `quality_report` →
-`train_model`), commit the regenerated artifacts, and push — Cloudflare Pages
-redeploys from the static build.
+`train_model`), commit the regenerated artifacts, and push. Pushing does not
+deploy: Cloudflare Pages is a direct upload here, so build and upload `dist/`
+afterwards (the repo README's Deployment section has the details).
 
 Run the fetchers one at a time. `download`, `weather_fetch`, and
 `airquality_fetch` each load `manifest.json`, update their own entries, and
 write the whole file back, so two running at once lose one side's checksums
 (it happened on the July 2026 run; `inventory` does not checksum the weather
-reference, so nothing caught it). After the run, `git diff pipeline/manifest.json`
-should show the new month plus one refreshed `ec_weather` year and the
-`bc_pm25` year-to-date entry; verify that before committing. Unmapped
+reference, so nothing caught it). After a full run, `git diff pipeline/manifest.json`
+should show the new month, new content for the current `ec_weather` year and
+the `bc_env_airquality` year-to-date file, `gbfs_station_information` when the
+feed changed, and a new `fetched_at` with the same checksum on the City of
+Vancouver entries and the earlier weather years. `equity_dock_snapshot` must
+not appear in the diff. Verify that before committing. Unmapped
 membership labels do not stop the pipeline — check the "Blank / Unknown"
 row of the quality report against the previous month and add rows to
 `mappings/membership_groups.csv` when it jumps.
 
 The equity study (spec 048) reads a frozen dock list, not the live feed.
-`download` rewrites `data-raw/gbfs/station_information.json` on every run;
+`download` rewrites `data-raw/gbfs/station_information.json` on every full run
+(`--only` and `--skip-reference` leave it alone, which is why July 2026 kept
+the earlier copy);
 `equity_catchments.py` reads docks only from
 `docs/data/equity-dock-snapshot.json`, a committed copy of the feed checked
 against `reference.equity_dock_snapshot.derived_sha256` in the manifest, a key
@@ -117,4 +123,6 @@ act: replace that file with a new copy of the feed, record its new sha256 (and
 bytes, docks, `feed_last_updated`) under the same manifest key, rerun
 `equity_catchments.py`, and move the `dockSnapshot` / `dockCount` pins in
 `pipeline/tests/test_equity.py`. The manuscript cites the dock date and count,
-so it changes too (spec 050).
+so it changes too (spec 050). `dockSnapshot` is the UTC date of the feed's
+`last_updated`; a copy taken on a Vancouver evening carries the next day's
+date, and the artifact's `dockFeedLastUpdated` gives the full timestamp.

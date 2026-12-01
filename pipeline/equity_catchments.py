@@ -364,7 +364,11 @@ def main() -> int:
     dock_coords = [(d["lat"], d["lon"]) for d in docks]
     # Derived from the frozen feed's own last_updated, not hand-written: when
     # the frozen file is replaced on purpose, this date follows it.
-    dock_snapshot = datetime.fromtimestamp(gbfs["last_updated"], tz=timezone.utc).date().isoformat()
+    dock_feed_updated = datetime.fromtimestamp(gbfs["last_updated"], tz=timezone.utc)
+    # dockSnapshot is the UTC date of that stamp. A feed fetched on a Vancouver
+    # evening carries the next day's date, so the artifact also records the
+    # full timestamp and nobody has to guess which calendar the date is in.
+    dock_snapshot = dock_feed_updated.date().isoformat()
 
     max_tiling_residual = 0.0
     for station in stations:
@@ -458,9 +462,10 @@ def main() -> int:
             "nearestDockMethod": "haversine to all docks in the GBFS snapshot",
             "dockSource": (
                 "docs/data/equity-dock-snapshot.json, a frozen copy of the Mobi GBFS 2.2 "
-                "station_information feed (spec 050)"
+                "station_information feed, which its publisher offers under ODbL-1.0 (spec 050)"
             ),
             "dockSnapshot": dock_snapshot,
+            "dockFeedLastUpdated": dock_feed_updated.isoformat(timespec="seconds"),
             "dockCount": len(dock_coords),
             "boardings": f"TSPR 2025 CSV, calendar {BOARDINGS_YEAR}, average weekday (M-F)",
             "arealInterpolation": "DA weight = population x (DA area share inside buffer); uniform within-DA density assumed",
