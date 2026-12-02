@@ -77,13 +77,16 @@ def test_leisure_heuristic_separates_obvious_cases(env):  # noqa: F811
 
 
 def test_spanish_banks_is_a_destination_and_a_seawall_park_is_not(env):  # noqa: F811
-    """Spec 057. Two Saturday midday rides of 25 minutes from 0001, each
-    worth 3 points before the destination: weekend +1, midday +1, >20 min
-    +1. Spanish Banks East, a beach whose name lacks "Beach", adds 2 and
-    tips its ride into leisure. David Lam Park, a park on the seawall that
-    works as an ordinary dock, stays out of the pattern. Both stations sit
-    at their real coordinates and the odometer readings keep each detour
-    near 1.2x, under the 1.8x that would add a point."""
+    """Spec 057. Three Saturday midday rides of 25 minutes, each worth 3
+    points before the destination: weekend +1, midday +1, >20 min +1.
+    Spanish Banks East, a beach whose name lacks "Beach", adds 2 and tips
+    its ride into leisure, whether the ride ends there or starts there: a
+    station's published share is counted on its departures, and the first
+    version of this test only had a ride ending there, so a rule that
+    looked at the return name alone passed it. David Lam Park, a park on
+    the seawall that works as an ordinary dock, stays out of the pattern.
+    The stations sit at their real coordinates and the odometer readings
+    keep each detour near 1.2x, under the 1.8x that would add a point."""
     con, data_raw, mappings = env
     write_locations(mappings, LISTED_STATIONS + [
         "0801,Spanish Banks East,49.27594,-123.21482,20,false,false,"
@@ -98,6 +101,10 @@ def test_spanish_banks_is_a_destination_and_a_seawall_park_is_not(env):  # noqa:
         # ~1.4 km straight line, 1.7 km ridden
         modern_row(dep="2026-05-02 13:00:00", ret="2026-05-02 13:25:00",
                    ret_st="0136 David Lam Park", dist="1700", dur="1500"),
+        # the same beach ride the other way: it departs from Spanish Banks
+        modern_row(dep="2026-05-02 13:00:00", ret="2026-05-02 13:25:00",
+                   dep_st="0801 Spanish Banks East", ret_st="0001 Alpha & First",
+                   dist="8400", dur="1500"),
     ]
     may = data_raw / "trips" / "2026-05.csv"
     may.write_text(MODERN_HEADER + "\n" + "\n".join(rows) + "\n", encoding="utf-8")
@@ -105,13 +112,23 @@ def test_spanish_banks_is_a_destination_and_a_seawall_park_is_not(env):  # noqa:
     run_publish_views(con)
 
     scored = {
-        name: (round(detour, 2), score)
-        for name, detour, score in con.execute(
-            "SELECT return_station_name, detour_factor, leisure_score FROM v_trip_purpose"
+        (dep, ret): (round(detour, 2), score)
+        for dep, ret, detour, score in con.execute(
+            "SELECT departure_station_name, return_station_name, detour_factor, leisure_score "
+            "FROM v_trip_purpose"
         ).fetchall()
     }
-    assert set(scored) == {"0801 Spanish Banks East", "0136 David Lam Park"}
+    to_beach = ("0001 Alpha & First", "0801 Spanish Banks East")
+    to_park = ("0001 Alpha & First", "0136 David Lam Park")
+    from_beach = ("0801 Spanish Banks East", "0001 Alpha & First")
+    assert set(scored) == {to_beach, to_park, from_beach}
     for detour, _ in scored.values():
         assert 1.0 < detour < 1.8
-    assert scored["0801 Spanish Banks East"][1] == 5  # 3 + destination 2: leisure
-    assert scored["0136 David Lam Park"][1] == 3  # no destination points: not leisure
+    assert scored[to_beach][1] == 5  # 3 + destination 2: leisure
+    assert scored[to_park][1] == 3  # no destination points: not leisure
+    assert scored[from_beach][1] == 5  # the departure end earns the points too
+    # the station's own share, which is what the site publishes, is counted
+    # on its departures
+    assert con.execute(
+        "SELECT leisure_share_pct FROM v_station_leisure WHERE station_id = '0801'"
+    ).fetchone()[0] == 100.0

@@ -373,9 +373,10 @@ GROUP BY 1 HAVING count(*) >= 500 ORDER BY 1;
 -- Trip purpose: a documented heuristic, not ground truth. Points for the
 -- signatures of a leisure ride; >= 4 points classifies as leisure.
 -- The destination points match station names as the trip files carry them,
--- and only names that themselves say beach, seawall or a seaside destination.
--- Spanish Banks joined in spec 057: a beach whose name lacks "Beach". This
--- is the only copy of the pattern.
+-- by spelling: "Beach" also matches the Beach Avenue street corners. A new
+-- name goes in only if it says beach or seawall itself. Spanish Banks joined
+-- in spec 057: a beach whose name lacks "Beach". This is the only copy of
+-- the pattern.
 CREATE OR REPLACE VIEW v_trip_purpose AS
 SELECT
   g.*,
