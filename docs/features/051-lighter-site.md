@@ -95,7 +95,7 @@ Left as found: one deep-link run in the review did not scroll to its section (`#
 
 Not verified:
 
-- A real iPhone, where spec 037 placed the blank charts. An SVG has no backing store for Safari to purge, so the failure class is gone by construction, but nobody has looked at the new charts on the device.
+- A real iPhone, where spec 037 placed the blank charts. An SVG has no backing store for Safari to purge, so the failure class is gone by construction, but nobody has looked at the new charts on the device. *Checked afterwards, on 2026-12-01:* the owner looked at the live site in Safari on an iPhone, after specs 051 to 057 had shipped, and the charts look good. That is a look at the page, not a test of each path: the recovery in spec 055 was not exercised on the device.
 - The owner's own look at the new charts. Every chart is redrawn and the page moves differently, so this stops before deploy.
 - Sizes on Cloudflare, which compresses with Brotli and will come in under the gzip figures above.
 
