@@ -372,6 +372,11 @@ GROUP BY 1 HAVING count(*) >= 500 ORDER BY 1;
 
 -- Trip purpose: a documented heuristic, not ground truth. Points for the
 -- signatures of a leisure ride; >= 4 points classifies as leisure.
+-- The destination points match station names as the trip files carry them,
+-- by spelling: "Beach" also matches the Beach Avenue street corners. A new
+-- name goes in only if it says beach or seawall itself. Spanish Banks joined
+-- in spec 057: a beach whose name lacks "Beach". This is the only copy of
+-- the pattern.
 CREATE OR REPLACE VIEW v_trip_purpose AS
 SELECT
   g.*,
@@ -381,7 +386,7 @@ SELECT
    + CASE WHEN duration_s > 2400 THEN 2 WHEN duration_s > 1200 THEN 1 ELSE 0 END
    + CASE WHEN detour_factor > 1.8 THEN 1 ELSE 0 END
    + CASE WHEN regexp_matches(departure_station_name || ' ' || return_station_name,
-       'Stanley Park|Seawall|Beach|English Bay|Vanier Park|Aquatic Centre')
+       'Stanley Park|Seawall|Beach|English Bay|Vanier Park|Aquatic Centre|Spanish Banks')
      THEN 2 ELSE 0 END) AS leisure_score
 FROM v_trip_geometry g
 WHERE trip_month IN (SELECT trip_month FROM v_t12_months);
