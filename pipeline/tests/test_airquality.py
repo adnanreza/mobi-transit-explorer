@@ -312,6 +312,7 @@ class FakeArchive:
         self.modified = modified or {}
         self.fail_listing = fail_listing
         self.fetched: list[str] = []
+        self.stats: list[str] = []
 
     def list_names(self, path):
         assert path == airquality_fetch.ANNUAL_DIR
@@ -322,6 +323,7 @@ class FakeArchive:
         return sorted(p.name for p in (self.root / path).iterdir())
 
     def stat(self, path):
+        self.stats.append(path)
         file = self.root / path
         if not file.is_file():
             return None
@@ -384,6 +386,7 @@ class World:
             "sha256": common.sha256_file(path),
             "fetched_at": "2026-12-01T17:36:42+00:00",
             "uncovered": [],
+            "partial": [],
         }
         if verified and record_upstream:
             remote = self.archive.stat(airquality_fetch.ANNUAL_PATH.format(year=year))
@@ -679,7 +682,10 @@ def test_a_revised_verified_file_is_picked_up_and_its_changes_reported(tmp_path)
         return 40.0 if (stamp - timedelta(hours=1)).date() == date(2025, 8, 5) else 10.0
 
     def revision(stamp, station):
-        return 30.0 if (stamp - timedelta(hours=1)).date() == date(2025, 8, 6) else 10.0
+        day = (stamp - timedelta(hours=1)).date()
+        if day == date(2025, 3, 3) and station == KENSINGTON and stamp.hour < 10:
+            return None  # ten hours withdrawn: the day stops being usable
+        return 30.0 if day == date(2025, 8, 6) else 10.0
 
     kept = world.keep_verified(2025, first_release)
     before = kept.read_bytes()
@@ -693,8 +699,21 @@ def test_a_revised_verified_file_is_picked_up_and_its_changes_reported(tmp_path)
     assert entry["upstream_modified"] == "2027-06-01T18:00:00+00:00"
     assert kept.read_bytes() != before and entry["sha256"] == common.sha256_file(kept)
     assert entry["fetched_at"] == NOW
-    report = world.logs[world.logs.index("2025 verified file revised: usable days 365 -> 365"):]
-    assert report[1:3] == ["  2025-08-05: smoke -> clear", "  2025-08-06: clear -> smoke"]
+    report = world.logs[world.logs.index("2025 verified file revised: usable days 365 -> 364"):]
+    assert report[1:5] == [
+        "  stopped being usable: 2025-03-03",
+        "  started being usable: none",
+        "  smoke flag changed: 2025-08-05 smoke -> clear; 2025-08-06 clear -> smoke",
+        "  day means changed: 4 (largest 2025-08-05 Burnaby Kensington Park: 40.0 -> 10.0 ug/m3)",
+    ]
+    # the same summary is stored for the pre-merge review to read
+    change = entry["last_change"]
+    assert (change["at"], change["what"]) == (NOW, "verified file revised")
+    assert change["smoke_flag_changes"] == [
+        {"day": "2025-08-05", "before": "smoke", "after": "clear"},
+        {"day": "2025-08-06", "before": "clear", "after": "smoke"},
+    ]
+    assert change["day_means_changed"] == 4
 
 
 def test_seeding_records_the_archive_without_downloading_before_the_cutoff(tmp_path):
@@ -789,3 +808,548 @@ def test_committed_artifact_verified_through_matches_the_manifest():
     for year, entry in block["years"].items():
         assert entry["file"] == f"airquality/pm25-{year}.csv"
         assert ("upstream_modified" in entry) == entry["verified"]
+        assert {"sources", "first_day", "last_day", "usable_days", "sha256", "uncovered", "partial"} <= set(entry)
+
+
+# ---------------------------------------------------------------------------
+# Spec 056, fixes from the pre-merge diff review.
+
+
+def snapshot(world):
+    return {p.name: p.read_bytes() for p in sorted(world.out.iterdir())}
+
+
+def feed_2027(world, last="2027-02-10 12:00"):
+    """Live sources that hold 2027 only."""
+    world.ytd("2027-01-01 01:00", last)
+    world.station_data("2027-01-01 01:00", "2027-02-10 11:00")
+    world.air_quality("2027-01-11 00:00", "2027-02-10 13:00")
+
+
+def kept_through_december_20(world):
+    return world.keep(2026, hours_for("2026-01-01 01:00", "2026-12-21 00:00", constant(5.0)), verified=False)
+
+
+# H1: a kept unverified file that cannot be trusted stops the run.
+
+def test_an_unverified_kept_file_that_fails_its_checksum_stops_the_run(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    kept_through_december_20(world)
+    world.meta["years"]["2026"]["sha256"] = "0" * 64  # e.g. a manifest checked out from before
+    feed_2027(world)
+    before, meta_before = snapshot(world), copy.deepcopy(world.meta)
+    with pytest.raises(airquality_fetch.FetchAborted, match="pm25-2026.csv does not match its manifest checksum") as exc:
+        world.run(date(2027, 2, 10))
+    assert "may be the only copy" in str(exc.value)
+    assert "delete the file to rebuild 2026 from the archive alone" in str(exc.value)
+    assert snapshot(world) == before and world.meta == meta_before
+    assert world.archive.fetched == []
+
+
+def test_a_kept_file_the_manifest_does_not_know_stops_the_run(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    airquality_fetch.write_filtered(hours_for("2026-01-01 01:00", "2026-12-21 00:00"), world.out / "pm25-2026.csv", False)
+    feed_2027(world)
+    before = snapshot(world)
+    with pytest.raises(airquality_fetch.FetchAborted, match="pm25-2026.csv is on disk but pipeline/manifest.json has no entry"):
+        world.run(date(2027, 2, 10))
+    assert snapshot(world) == before
+
+
+def test_a_failed_write_leaves_every_file_and_the_manifest_as_they_were(tmp_path, monkeypatch):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.keep(2026, hours_for("2026-01-01 01:00", "2026-12-21 00:00", constant(5.0)), verified=False)
+    world.keep(2027, hours_for("2027-01-01 01:00", "2027-02-01 00:00", constant(5.0)), verified=False)
+    world.ytd("2026-01-01 01:00", "2027-02-10 12:00")
+    world.station_data("2026-01-01 01:00", "2027-02-10 11:00")
+    world.air_quality("2027-01-11 00:00", "2027-02-10 13:00")
+    real = airquality_fetch.write_filtered
+
+    def disk_full_on_2027(rows, dest, verified):
+        if "2027" in dest.name:
+            dest.write_text("obs_date,station_name,raw_value,verified\n2027-01-01,Vanc")
+            raise OSError(28, "No space left on device")
+        return real(rows, dest, verified)
+
+    monkeypatch.setattr(airquality_fetch, "write_filtered", disk_full_on_2027)
+    saved = []
+    before, meta_before = snapshot(world), copy.deepcopy(world.meta)
+    with pytest.raises(OSError):
+        world.run(date(2027, 2, 10), save=lambda: saved.append(True))
+    assert snapshot(world) == before  # 2026 not replaced, no temporary files left
+    assert world.meta == meta_before and saved == []
+    monkeypatch.setattr(airquality_fetch, "write_filtered", real)
+    world.run(date(2027, 2, 10), save=lambda: saved.append(True))
+    assert saved == [True]
+    publish.verify_pm25_inputs(world.meta, world.data_raw)
+
+
+def test_publish_does_not_tell_the_operator_to_rebuild_over_a_mismatched_file(tmp_path):
+    data_raw, reference = kept_files(tmp_path, {"pm25-2026.csv": hours_for("2026-03-01 01:00", "2026-03-02 00:00")})
+    with (data_raw / "airquality" / "pm25-2026.csv").open("a") as handle:
+        handle.write("2026-03-02,Vancouver Clark Drive,5.0,true\n")
+    with pytest.raises(SystemExit) as exc:
+        publish.verify_pm25_inputs(reference, data_raw)
+    message = str(exc.value)
+    assert "may be the only copy" in message and "re-run" not in message
+
+
+# M1: days the province published without readings stay covered after a drop.
+
+def test_a_dropped_year_keeps_days_published_without_readings(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+
+    def published(stamp, station):
+        day = (stamp - timedelta(hours=1)).date()
+        if day == date(2026, 1, 1):
+            return None  # like 2018-01-01: no reading at either station
+        if station == KENSINGTON and day >= date(2026, 12, 30):
+            return None
+        return 5.0
+
+    kept = world.keep(
+        2026, hours_for("2026-01-01 01:00", "2027-01-01 00:00", published), verified=False,
+        sources=[{"source": "year_to_date", "first_day": "2026-01-01", "last_day": "2026-12-31"}],
+    )
+    before = kept.read_bytes()
+    feed_2027(world)
+    world.run(date(2027, 2, 10))
+    entry = world.meta["years"]["2026"]
+    assert kept.read_bytes() == before
+    assert entry["uncovered"] == [] and entry["partial"] == []
+    assert entry["sources"] == [{"source": "year_to_date", "first_day": "2026-01-01", "last_day": "2026-12-31"}]
+
+
+# M2: a checksum is never re-recorded for a year the run did not rebuild.
+
+@pytest.mark.parametrize("case", ["below-start", "folder-not-listed", "folder-without-file"])
+def test_a_verified_year_the_run_does_not_rebuild_keeps_its_recorded_checksum(tmp_path, case):
+    world = World(tmp_path)
+    world.keep_verified(2024)
+    world.keep_verified(2025)
+    path = world.out / "pm25-2024.csv"
+    good = world.meta["years"]["2024"]["sha256"]
+    lines = path.read_text().splitlines(keepends=True)
+    path.write_text("".join(lines[: len(lines) // 2]))  # truncated
+    start = 2025 if case == "below-start" else 2024
+    if case == "folder-not-listed":
+        world.archive.listing = ["2025"]
+    if case == "folder-without-file":
+        (world.remote / "AnnualSummary/2024/PM25.csv").unlink()
+    world.ytd("2026-01-01 01:00", "2026-03-01 12:00")
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    world.run(date(2026, 3, 1), start=start)
+    assert world.meta["years"]["2024"]["sha256"] == good
+    assert any("pm25-2024.csv is missing or does not match" in w for w in world.warnings)
+    with pytest.raises(SystemExit, match="pm25-2024.csv does not match its manifest checksum"):
+        publish.verify_pm25_inputs(world.meta, world.data_raw)
+
+
+# M3: a kept day never loses readings, and a lone midnight row does not hide a drop.
+
+def test_a_feed_that_starts_with_the_midnight_row_still_shows_the_drop(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    kept = world.keep(2026, hours_for("2026-01-01 01:00", "2027-01-01 00:00", constant(5.0)), verified=False)
+    before = kept.read_bytes()
+    world.ytd("2027-01-01 00:00", "2027-01-20 12:00", constant(9.0))
+    world.station_data("2027-01-01 01:00", "2027-01-20 11:00", constant(6.0))
+    # the 30-day file's first day is a single hour, December 20's last
+    world.air_quality("2026-12-21 00:00", "2027-01-20 13:00", constant(7.0))
+    world.run(date(2027, 1, 20))
+    assert any("2026 HAS DROPPED OUT OF THE YEAR-TO-DATE FILE" in w for w in world.warnings)
+    assert kept.read_bytes() == before
+    assert hours_per_day(world.rows(2026))[("2026-12-20", CLARK)] == 24
+
+
+def test_station_data_never_replaces_a_dropped_years_kept_rows(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    kept = world.keep(2026, hours_for("2026-01-01 01:00", "2027-01-01 00:00", constant(5.0)), verified=False)
+    before = kept.read_bytes()
+    world.ytd("2027-01-01 00:00", "2027-01-20 12:00", constant(9.0))
+    world.station_data("2026-01-01 01:00", "2027-01-20 11:00", constant(6.0))  # still holds 2026
+    world.air_quality("2026-12-21 00:00", "2027-01-20 13:00", constant(7.0))
+    world.run(date(2027, 1, 20))
+    assert kept.read_bytes() == before
+
+
+def test_a_kept_day_never_loses_readings_to_absent_rows(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2026)
+    world.keep(2027, hours_for("2027-01-01 01:00", "2027-02-10 00:00", constant(5.0)), verified=False)
+    world.ytd("2027-01-01 01:00", "2027-02-10 12:00", constant(5.0))
+    feed = world.remote / airquality_fetch.YTD_PATH
+    lines = feed.read_text().splitlines(keepends=True)
+    feed.write_text("".join(l for l in lines if not l.startswith(("2027-01-20 ", "2027-01-21 ", "2027-01-22 "))))
+    world.run(date(2027, 2, 10))
+    hours = hours_per_day(world.rows(2027))
+    assert all(hours[(f"2027-01-{d}", s)] == 24 for d in (20, 21) for s in (CLARK, KENSINGTON))
+
+
+# M4: a station missing from the feed stops the run.
+
+def test_a_station_missing_from_the_feed_stops_the_run(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2026)
+    world.keep(2027, hours_for("2027-01-01 01:00", "2027-02-01 00:00"), verified=False)
+    feed_2027(world)
+    for path in (world.remote / airquality_fetch.YTD_PATH, world.remote / airquality_fetch.AIR_QUALITY_PATH):
+        path.write_text(path.read_text().replace("Burnaby Kensington Park", "Burnaby Kensington Pk"))
+    before = snapshot(world)
+    with pytest.raises(airquality_fetch.FetchAborted, match="has no rows for Burnaby Kensington Park"):
+        world.run(date(2027, 2, 10))
+    assert snapshot(world) == before
+
+
+# M5 and D2: the change summary is printed and stored.
+
+def test_the_change_summary_names_gained_and_revised_days(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2026)
+
+    def first(stamp, station):
+        return 40.0 if (stamp - timedelta(hours=1)).date() == date(2027, 1, 15) else 5.0
+
+    def now(stamp, station):
+        day = (stamp - timedelta(hours=1)).date()
+        return {date(2027, 1, 15): 10.0, date(2027, 1, 20): 9.0}.get(day, 5.0)
+
+    world.keep(2027, hours_for("2027-01-01 01:00", "2027-02-09 12:00", first), verified=False)
+    world.ytd("2027-01-01 01:00", "2027-02-10 12:00", now)
+    world.station_data("2027-01-01 01:00", "2027-02-10 11:00", now)
+    world.air_quality("2027-01-11 00:00", "2027-02-10 13:00", now)
+    world.run(date(2027, 2, 10))
+    change = world.meta["years"]["2027"]["last_change"]
+    assert change["what"] == "unverified readings changed" and change["at"] == NOW
+    assert (change["usable_days_before"], change["usable_days_after"]) == (39, 40)
+    assert change["stopped_being_usable"] == []
+    assert change["started_being_usable"] == [{"from": "2027-02-09", "to": "2027-02-09"}]
+    assert change["smoke_flag_changes"] == [{"day": "2027-01-15", "before": "smoke", "after": "clear"}]
+    assert change["day_means_changed"] == 4  # January 15 and 20 at both stations
+    assert change["largest_mean_change"] == {
+        "day": "2027-01-15", "station": KENSINGTON, "before": 40.0, "after": 10.0,
+    }
+    assert "  smoke flag changed: 2027-01-15 smoke -> clear" in world.logs
+
+
+# D1: a replacement that loses many usable days is refused.
+
+def withdrawn(days: int):
+    """Kensington Park's readings withdrawn on the first `days` days of 2025."""
+    def value(stamp, station):
+        day = (stamp - timedelta(hours=1)).date()
+        if station == KENSINGTON and (day - date(2025, 1, 1)).days < days:
+            return None
+        return 7.0
+    return value
+
+
+def revised_2025(tmp_path, value, **run_kwargs):
+    world = World(tmp_path)
+    kept = world.keep_verified(2025)
+    before, recorded = kept.read_bytes(), world.meta["years"]["2025"]["upstream_modified"]
+    world.annual(2025, value)
+    world.archive.modified["AnnualSummary/2025/PM25.csv"] = "2027-06-01T18:00:00+00:00"
+    world.ytd("2026-01-01 01:00", "2026-03-01 12:00")
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    world.run(date(2026, 3, 1), start=2025, **run_kwargs)
+    return world, kept, before, recorded
+
+
+def test_a_hollow_revision_is_refused(tmp_path):
+    def hollow(stamp, station):  # first and last rows kept, nothing between at Kensington Park
+        return 7.0 if station == CLARK or (stamp.month, stamp.day) == (1, 1) else None
+
+    world, kept, before, recorded = revised_2025(tmp_path, hollow)
+    entry = world.meta["years"]["2025"]
+    assert kept.read_bytes() == before and entry["upstream_modified"] == recorded
+    assert entry["refused"] == {
+        "at": NOW, "upstream_modified": "2027-06-01T18:00:00+00:00",
+        "upstream_size": (world.remote / "AnnualSummary/2025/PM25.csv").stat().st_size,
+        "usable_days_kept": 365, "usable_days_offered": 1,
+    }
+    assert any("2025: NOT ADOPTED" in w and "1 usable days where the kept verified copy has 365" in w for w in world.warnings)
+
+
+@pytest.mark.parametrize(("days", "adopted"), [(36, True), (37, False)])
+def test_the_ninety_percent_threshold(tmp_path, days, adopted):
+    # 365 kept; 0.9 x 365 = 328.5, so 329 usable days are adopted and 328 refused
+    world, kept, before, _ = revised_2025(tmp_path, withdrawn(days))
+    entry = world.meta["years"]["2025"]
+    assert entry["usable_days"] == (365 - days if adopted else 365)
+    assert ("refused" in entry) is (not adopted)
+    assert (kept.read_bytes() == before) is (not adopted)
+
+
+def test_force_adopts_a_refused_revision(tmp_path):
+    world, kept, before, _ = revised_2025(tmp_path, withdrawn(200), force=True)
+    entry = world.meta["years"]["2025"]
+    assert entry["usable_days"] == 165 and "refused" not in entry
+    assert entry["upstream_modified"] == "2027-06-01T18:00:00+00:00"
+
+
+def test_a_new_verified_year_is_checked_against_the_unverified_copy(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.keep(2026, hours_for("2026-01-01 01:00", "2027-01-01 00:00", constant(9.0)), verified=False)
+
+    def most_withdrawn(stamp, station):
+        return None if station == KENSINGTON and stamp.month < 4 else 7.0
+
+    world.annual(2026, most_withdrawn)
+    world.ytd("2026-01-01 01:00", "2027-08-15 12:00", constant(9.0))
+    world.station_data("2026-01-01 01:00", "2027-08-15 11:00")
+    world.air_quality("2027-07-16 00:00", "2027-08-15 13:00")
+    world.run(date(2027, 8, 15))
+    entry = world.meta["years"]["2026"]
+    assert entry["verified"] is False and world.meta["verified_through"] == 2025
+    assert entry["refused"]["usable_days_kept"] == 365
+    assert any("2026: NOT ADOPTED" in w and "kept unverified copy" in w for w in world.warnings)
+
+
+# Low: which folders count, verified_through, and when days are uncovered.
+
+def test_current_and_future_year_folders_are_not_checked(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.annual(2026, last="2026-02-20 00:00")
+    world.annual(2031)
+    world.ytd("2026-01-01 01:00", "2026-03-01 12:00")
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    world.run(date(2026, 3, 1), start=2025)
+    assert world.meta["verified_through"] == 2025
+    assert {y: e["verified"] for y, e in world.meta["years"].items()} == {"2025": True, "2026": False}
+    assert "2031: has not ended, so its AnnualSummary/2031/ folder is not checked" in world.logs
+    assert "AnnualSummary/2031/PM25.csv" not in world.archive.stats
+
+
+def test_verified_through_stops_at_a_gap(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.keep(2026, hours_for("2026-01-01 01:00", "2027-01-01 00:00"), verified=False)
+    world.annual(2026, stations=(CLARK,))  # never passes the coverage check
+    world.annual(2027)
+    world.ytd("2028-01-01 01:00", "2028-08-15 12:00")
+    world.station_data("2028-01-01 01:00", "2028-08-15 11:00")
+    world.air_quality("2028-07-16 00:00", "2028-08-15 13:00")
+    world.run(date(2028, 8, 15))
+    assert world.meta["years"]["2027"]["verified"] is True
+    assert world.meta["years"]["2026"]["verified"] is False
+    assert world.meta["verified_through"] == 2025
+    assert any(w.startswith("2026 is not verified but later years are") for w in world.warnings)
+    # publish caps the artifact's verifiedThrough the same way
+    rows = [{"date_key": date(y, 12, 31), "verified": v} for y, v in ((2025, True), (2026, False), (2027, True))]
+    assert publish.last_verified_day(rows, 2025) == "2025-12-31"
+
+
+def test_uncovered_waits_until_the_feed_has_moved_past_the_year(tmp_path):
+    # The calendar has turned, but the feed still ends on December 28
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    kept_through_december_20(world)
+    world.ytd("2026-01-01 01:00", "2026-12-28 12:00", constant(5.0))
+    world.station_data("2026-01-01 01:00", "2026-12-28 11:00", constant(5.0))
+    world.air_quality("2026-11-29 00:00", "2026-12-28 13:00", constant(5.0))
+    world.run(date(2027, 1, 2))
+    entry = world.meta["years"]["2026"]
+    assert entry["uncovered"] == []
+    assert entry["partial"] == [{"from": "2026-12-28", "to": "2026-12-28"}]
+
+
+@pytest.mark.parametrize(
+    ("aq_first", "uncovered"),
+    [
+        ("2026-12-25 00:00", "2026-12-24"),  # December 24 holds one hour: not held
+        ("2026-12-24 06:00", "2026-12-23"),  # December 24 holds 19 readings: usable, so held
+    ],
+)
+def test_a_fragment_counts_as_held_only_when_usable(tmp_path, aq_first, uncovered):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    kept_through_december_20(world)
+    world.ytd("2027-01-01 01:00", "2027-01-20 12:00")
+    world.station_data("2027-01-01 01:00", "2027-01-20 11:00")
+    world.air_quality(aq_first, "2027-01-20 13:00")
+    world.run(date(2027, 1, 20))
+    assert world.meta["years"]["2026"]["uncovered"] == [{"from": "2026-12-21", "to": uncovered}]
+
+
+def test_unverified_suffix_folders_and_repeated_names_do_not_count(tmp_path):
+    lines = (FIXTURES / "AnnualSummary.list.txt").read_text().splitlines()
+    lines += ["08-01-27  10:00AM       <DIR>          2026_Unverified"]
+    assert "2026_Unverified" in airquality_fetch.listing_names(lines)
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    write_source(world.remote / "AnnualSummary/2026_Unverified/PM25.csv", "annual",
+                 "2026-01-01 01:00", "2027-01-01 00:00")
+    world.archive.listing = ["2025", "2025", "2026_Unverified", "README.txt"]
+    feed_2027(world)
+    world.ytd("2026-01-01 01:00", "2027-02-10 12:00")
+    world.archive.stats.clear()
+    world.run(date(2027, 2, 10))
+    assert world.meta["verified_through"] == 2025
+    assert world.meta["years"]["2026"]["verified"] is False
+    assert world.archive.stats.count("AnnualSummary/2025/PM25.csv") == 1  # listed twice, checked once
+
+
+# M6: behaviour the first tests let mutations through on.
+
+def test_a_download_whose_size_differs_from_the_listing_stops_the_run(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.ytd("2026-01-01 01:00", "2026-03-01 12:00")
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    real = world.archive.stat
+
+    def grown(path):
+        remote = real(path)
+        return airquality_fetch.Remote(remote.modified, remote.size - 100) if path == airquality_fetch.AIR_QUALITY_PATH else remote
+
+    world.archive.stat = grown
+    before = snapshot(world)
+    with pytest.raises(airquality_fetch.FetchAborted, match="it may be mid-upload"):
+        world.run(date(2026, 3, 1), start=2025)
+    assert snapshot(world) == before
+
+
+def test_a_late_download_failure_changes_nothing(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.keep(2026, hours_for("2026-01-01 01:00", "2027-01-01 00:00", constant(9.0)), verified=False)
+    world.annual(2026)  # a verified file that would be adopted
+    world.ytd("2026-01-01 01:00", "2027-08-15 12:00")
+    world.station_data("2026-01-01 01:00", "2027-08-15 11:00")
+    world.air_quality("2027-07-16 00:00", "2027-08-15 13:00")
+    real = world.archive.fetch
+
+    def lost_connection(path, dest):
+        if path == airquality_fetch.AIR_QUALITY_PATH:
+            raise OSError("425 simulated: data connection lost")
+        return real(path, dest)
+
+    world.archive.fetch = lost_connection
+    before, meta_before = snapshot(world), copy.deepcopy(world.meta)
+    with pytest.raises(airquality_fetch.FetchAborted, match="could not download"):
+        world.run(date(2027, 8, 15))
+    assert snapshot(world) == before  # the verified 2026 file was not written, no temp files left
+    assert world.meta == meta_before
+
+
+def test_a_verified_kept_file_that_fails_its_checksum_is_downloaded_again(tmp_path):
+    world = World(tmp_path)
+    kept = world.keep_verified(2025)
+    good = kept.read_bytes()
+    with kept.open("a") as handle:
+        handle.write("2025-12-31,Vancouver Clark Drive,99.0,true\n")
+    world.ytd("2026-01-01 01:00", "2026-03-01 12:00")
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    world.run(date(2026, 3, 1), start=2025)
+    assert "AnnualSummary/2025/PM25.csv" in world.archive.fetched
+    assert kept.read_bytes() == good
+
+
+def test_seeding_downloads_when_the_kept_file_fails_its_checksum(tmp_path):
+    world = World(tmp_path)
+    kept = world.keep_verified(2025, record_upstream=False)
+    with kept.open("a") as handle:
+        handle.write("2025-12-31,Vancouver Clark Drive,99.0,true\n")
+    world.ytd("2026-01-01 01:00", "2026-03-01 12:00")
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    world.run(date(2026, 3, 1), start=2025)
+    assert "AnnualSummary/2025/PM25.csv" in world.archive.fetched
+
+
+def test_a_missing_year_to_date_file_stops_the_run(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    meta_before = copy.deepcopy(world.meta)
+    with pytest.raises(airquality_fetch.FetchAborted, match="the archive has no Hourly_Raw_Air_Data/Year_to_Date/PM25.csv"):
+        world.run(date(2026, 3, 1), start=2025)
+    assert world.meta == meta_before
+
+
+def test_publish_fails_on_a_file_holding_another_years_rows(tmp_path):
+    data_raw, reference = kept_files(tmp_path, {"pm25-2026.csv": hours_for("2025-12-31 01:00", "2026-01-01 00:00")})
+    with pytest.raises(SystemExit, match="pm25-2026.csv holds 48 rows of another year"):
+        publish.verify_pm25_inputs(reference, data_raw)
+
+
+def test_a_verified_file_missing_its_first_hours_is_not_adopted(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.keep(2026, hours_for("2026-01-01 01:00", "2027-01-01 00:00", constant(9.0)), verified=False)
+    path = world.annual(2026)
+    lines = path.read_text().splitlines(keepends=True)
+    path.write_text("".join(l for l in lines if not (CLARK in l and l.startswith('"2026-01-01 0'))))
+    world.ytd("2026-01-01 01:00", "2027-08-15 12:00", constant(9.0))
+    world.station_data("2026-01-01 01:00", "2027-08-15 11:00")
+    world.air_quality("2027-07-16 00:00", "2027-08-15 13:00")
+    world.run(date(2027, 8, 15))
+    assert world.meta["years"]["2026"]["verified"] is False
+    assert any("Vancouver Clark Drive has no January 1 01:00 row" in w for w in world.warnings)
+
+
+def test_a_tie_on_a_partial_last_day_goes_to_the_earlier_source(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2026)
+    world.ytd("2027-01-01 01:00", "2027-02-10 12:00", constant(9.0))
+    world.station_data("2027-01-01 01:00", "2027-02-10 13:00", constant(6.0))
+    world.air_quality("2027-01-11 00:00", "2027-02-10 13:00", constant(7.0))
+    world.run(date(2027, 2, 10))
+    assert {v for d, _, v in world.rows(2027) if d == "2027-02-10"} == {6.0}
+
+
+def test_force_downloads_an_unchanged_verified_year(tmp_path):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.ytd("2026-01-01 01:00", "2026-03-01 12:00")
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    world.run(date(2026, 3, 1), start=2025)
+    assert "AnnualSummary/2025/PM25.csv" not in world.archive.fetched
+    world.run(date(2026, 3, 1), start=2025, force=True)
+    assert "AnnualSummary/2025/PM25.csv" in world.archive.fetched
+
+
+def test_a_run_leaves_no_temporary_files(tmp_path, monkeypatch):
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.ytd("2026-01-01 01:00", "2026-03-01 12:00")
+    world.station_data("2026-01-01 01:00", "2026-03-01 11:00")
+    world.air_quality("2026-01-30 00:00", "2026-03-01 13:00")
+    world.run(date(2026, 3, 1), start=2025)
+    assert [p.name for p in world.out.iterdir() if p.name.startswith(".")] == []
+    # main() replaces the manifest in one step and leaves no temporary copy
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"trips": {}, "reference": {"bc_env_airquality": world.meta}}))
+    monkeypatch.setattr(common, "MANIFEST_PATH", manifest)
+    monkeypatch.setattr(airquality_fetch, "AIRQUALITY_DIR", world.out)
+    assert airquality_fetch.main(["--start", "2025"], archive=world.archive, today=date(2026, 3, 1)) == 0
+    assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".")] == []
+    assert json.loads(manifest.read_text())["reference"]["bc_env_airquality"]["verified_through"] == 2025
+
+
+def test_a_record_written_before_partial_existed_does_not_carry_its_newest_day_as_held(tmp_path):
+    # The first commit of spec 056 wrote no `partial`. Its newest day (here
+    # December 20, twelve hours) must not count as held after a drop.
+    world = World(tmp_path)
+    world.keep_verified(2025)
+    world.keep(2026, hours_for("2026-01-01 01:00", "2026-12-20 12:00", constant(5.0)), verified=False)
+    del world.meta["years"]["2026"]["partial"]
+    feed_2027(world)
+    world.run(date(2027, 2, 10))
+    assert world.meta["years"]["2026"]["uncovered"] == [{"from": "2026-12-20", "to": "2026-12-31"}]
+    assert world.meta["years"]["2026"]["partial"] == [{"from": "2026-12-20", "to": "2026-12-20"}]

@@ -94,9 +94,12 @@ describe("Methodology", () => {
     const { container } = render(<Methodology />);
     const text = (container.textContent ?? "").replace(/\s+/g, " ");
     const sentence = uncoveredSentence(airquality.uncovered);
-    if (sentence) expect(text).toContain(sentence);
-    else expect(text).not.toContain("could not be recovered");
-    expect(text).toContain("are used as published. Every smoke day is compared");
+    if (sentence) {
+      expect(text).toContain(`are used as published. ${sentence} Every smoke day is compared`);
+    } else {
+      expect(text).not.toContain("could not be recovered");
+      expect(text).toContain("are used as published. Every smoke day is compared");
+    }
   });
 
   it("describes the forecast's inputs, grading rule and dropped days from the artifact", () => {

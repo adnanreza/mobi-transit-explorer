@@ -236,8 +236,12 @@ def verify_pm25_inputs(reference: dict, data_raw: Path) -> None:
             raise SystemExit(f"missing {pm25_path}; run pipeline/airquality_fetch.py")
         if common.sha256_file(pm25_path) != entry["sha256"]:
             raise SystemExit(
-                f"{pm25_path.name} does not match its manifest checksum; "
-                "re-run pipeline/airquality_fetch.py"
+                f"{pm25_path.name} does not match its manifest checksum. Do not rebuild over "
+                "it: for an unverified year it may be the only copy of days the province's "
+                "archive has dropped. Restore the file, or its entry in pipeline/manifest.json, "
+                "from the run that wrote it; or delete the file and run "
+                "pipeline/airquality_fetch.py to rebuild that year from the archive alone "
+                "(pipeline/README.md, Air quality)."
             )
         manifest_pm25.add(pm25_path.name)
     kept = sorted((data_raw / "airquality").glob("pm25-*.csv"))
@@ -250,6 +254,19 @@ def verify_pm25_inputs(reference: dict, data_raw: Path) -> None:
     problems = pm25_overlaps(kept)
     if problems:
         raise SystemExit("PM2.5 files do not give each day one owner: " + "; ".join(problems))
+
+
+def last_verified_day(aq_rows: list[dict], through: int | None) -> str:
+    """The last verified day with trips, no later than the manifest's
+    `verified_through` year: the end of the unbroken run of verified years,
+    so a verified year after an unverified gap does not move it (spec 056)."""
+    return str(
+        max(
+            (r["date_key"] for r in aq_rows
+             if r["verified"] and (through is None or r["date_key"].year <= through)),
+            default="",
+        )
+    )
 
 
 def pm25_uncovered(reference: dict) -> list[dict[str, str]]:
@@ -469,9 +486,7 @@ def build_artifacts(con) -> dict[str, object]:
         "source": {"catalogueRecord": aq_reference["source"]},
         "licence": aq_reference["licence"],
         "smokeThresholdUgM3": 25,
-        "verifiedThrough": str(
-            max((r["date_key"] for r in aq_rows if r["verified"]), default="")
-        ),
+        "verifiedThrough": last_verified_day(aq_rows, aq_reference.get("verified_through")),
         "coverage": {
             "firstDay": str(aq_rows[0]["date_key"]) if aq_rows else None,
             "lastDay": str(aq_rows[-1]["date_key"]) if aq_rows else None,

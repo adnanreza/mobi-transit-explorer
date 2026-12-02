@@ -196,13 +196,17 @@ export function dayRangeLabel(range: { from: string; to: string }): string {
 }
 
 /** The days of PM2.5 readings that no file in the province's archive still
- * holds; null when there are none, which is the normal case. */
+ * holds; null when there are none, which is the normal case. Ranges are
+ * joined with semicolons, since each label already carries commas. */
 export function uncoveredSentence(ranges: { from: string; to: string }[]): string | null {
   if (ranges.length === 0) return null;
   const days = ranges.reduce((sum, r) => sum + daysBetween(r.from, r.to) + 1, 0);
+  const labels = ranges.map(dayRangeLabel);
+  const list =
+    labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join("; ")}; and ${labels[labels.length - 1]}`;
   return (
-    `Readings for ${listPhrase(ranges.map(dayRangeLabel))} could not be recovered from ` +
-    `any of the province's files, so ${days === 1 ? "that day is" : "those days are"} left out.`
+    `Readings for ${list} could not be recovered from any of the province's files, ` +
+    `so ${days === 1 ? "that day is" : "those days are"} left out.`
   );
 }
 

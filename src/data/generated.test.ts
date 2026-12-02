@@ -127,16 +127,19 @@ describe("the PM2.5 days no source holds, on fixed inputs (spec 056)", () => {
         { from: "2027-07-04", to: "2027-07-04" },
       ]),
     ).toBe(
-      "Readings for February 27 to March 1, 2026, December 30, 2026 to January 2, 2027 and " +
+      "Readings for February 27 to March 1, 2026; December 30, 2026 to January 2, 2027; and " +
         "July 4, 2027 could not be recovered from any of the province's files, so those days are left out.",
     );
-    // two single days are two days
+    // two single days are two days, and still read as two items
     expect(
       uncoveredSentence([
         { from: "2026-03-01", to: "2026-03-01" },
         { from: "2026-03-03", to: "2026-03-03" },
       ]),
-    ).toContain("so those days are left out.");
+    ).toBe(
+      "Readings for March 1, 2026; and March 3, 2026 could not be recovered from any of the " +
+        "province's files, so those days are left out.",
+    );
     expect(dayRangeLabel({ from: "2028-02-28", to: "2028-03-01" })).toBe("February 28 to March 1, 2028");
   });
 });

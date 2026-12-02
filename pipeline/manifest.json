@@ -862,10 +862,10 @@
         "upstream_size": 70653716,
         "first_stamp": "2026-01-01 01:00",
         "last_stamp": "2026-12-01 11:00",
-        "fetched_at": "2026-12-01T23:23:15+00:00"
+        "fetched_at": "2026-12-02T00:24:24+00:00"
       },
       "station_data": {
-        "fetched_at": "2026-12-01T23:23:15+00:00",
+        "fetched_at": "2026-12-02T00:24:24+00:00",
         "files": {
           "E316370": {
             "station": "Vancouver Clark Drive",
@@ -884,11 +884,11 @@
         }
       },
       "air_quality": {
-        "upstream_modified": "2026-12-01T23:21:04+00:00",
-        "upstream_size": 4635411,
+        "upstream_modified": "2026-12-02T00:20:53+00:00",
+        "upstream_size": 4641581,
         "first_stamp": "2026-11-01 00:00",
-        "last_stamp": "2026-12-01 15:00",
-        "fetched_at": "2026-12-01T23:23:15+00:00"
+        "last_stamp": "2026-12-01 16:00",
+        "fetched_at": "2026-12-02T00:24:24+00:00"
       },
       "years": {
         "2017": {
@@ -908,7 +908,8 @@
           "fetched_at": "2026-07-29T18:47:20+00:00",
           "upstream_modified": "2022-03-05T02:15:23+00:00",
           "upstream_size": 107629502,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2018": {
           "file": "airquality/pm25-2018.csv",
@@ -927,7 +928,8 @@
           "fetched_at": "2026-07-29T18:47:29+00:00",
           "upstream_modified": "2022-03-05T02:44:31+00:00",
           "upstream_size": 98989842,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2019": {
           "file": "airquality/pm25-2019.csv",
@@ -946,7 +948,8 @@
           "fetched_at": "2026-07-29T18:47:40+00:00",
           "upstream_modified": "2022-03-05T03:24:14+00:00",
           "upstream_size": 100752242,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2020": {
           "file": "airquality/pm25-2020.csv",
@@ -965,7 +968,8 @@
           "fetched_at": "2026-07-29T18:47:51+00:00",
           "upstream_modified": "2023-07-28T22:36:22+00:00",
           "upstream_size": 98317425,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2021": {
           "file": "airquality/pm25-2021.csv",
@@ -984,7 +988,8 @@
           "fetched_at": "2026-07-29T18:48:01+00:00",
           "upstream_modified": "2023-09-09T00:30:15+00:00",
           "upstream_size": 100242676,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2022": {
           "file": "airquality/pm25-2022.csv",
@@ -1003,7 +1008,8 @@
           "fetched_at": "2026-07-29T18:48:13+00:00",
           "upstream_modified": "2024-09-05T06:21:02+00:00",
           "upstream_size": 111740588,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2023": {
           "file": "airquality/pm25-2023.csv",
@@ -1022,7 +1028,8 @@
           "fetched_at": "2026-07-29T18:48:25+00:00",
           "upstream_modified": "2024-08-14T01:54:45+00:00",
           "upstream_size": 111636620,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2024": {
           "file": "airquality/pm25-2024.csv",
@@ -1041,7 +1048,8 @@
           "fetched_at": "2026-07-29T18:48:36+00:00",
           "upstream_modified": "2025-08-01T01:31:31+00:00",
           "upstream_size": 103035157,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2025": {
           "file": "airquality/pm25-2025.csv",
@@ -1060,7 +1068,8 @@
           "fetched_at": "2026-09-11T19:24:36+00:00",
           "upstream_modified": "2026-08-12T19:02:15+00:00",
           "upstream_size": 107266998,
-          "uncovered": []
+          "uncovered": [],
+          "partial": []
         },
         "2026": {
           "file": "airquality/pm25-2026.csv",
@@ -1072,11 +1081,6 @@
               "last_day": "2026-11-30"
             },
             {
-              "source": "station_data",
-              "first_day": "2026-12-01",
-              "last_day": "2026-12-01"
-            },
-            {
               "source": "air_quality",
               "first_day": "2026-12-01",
               "last_day": "2026-12-01"
@@ -1085,9 +1089,31 @@
           "first_day": "2026-01-01",
           "last_day": "2026-12-01",
           "usable_days": 324,
-          "sha256": "48e69a129df1390abd656149ad5b872c9489f92a7f633364a4a1c819f30af340",
-          "fetched_at": "2026-12-01T23:23:15+00:00",
-          "uncovered": []
+          "sha256": "3bd1e408f81b1fc2deff71ebfc7ff629e391b4ad737968c85ed80e16b02fb92d",
+          "fetched_at": "2026-12-02T00:24:24+00:00",
+          "uncovered": [],
+          "partial": [
+            {
+              "from": "2026-12-01",
+              "to": "2026-12-01"
+            }
+          ],
+          "last_change": {
+            "at": "2026-12-02T00:24:24+00:00",
+            "what": "unverified readings changed",
+            "usable_days_before": 324,
+            "usable_days_after": 324,
+            "stopped_being_usable": [],
+            "started_being_usable": [],
+            "smoke_flag_changes": [],
+            "day_means_changed": 2,
+            "largest_mean_change": {
+              "day": "2026-12-01",
+              "station": "Vancouver Clark Drive",
+              "before": 3.94,
+              "after": 3.87
+            }
+          }
         }
       }
     },
