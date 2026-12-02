@@ -21,6 +21,8 @@ import {
   overviewMetrics,
   seasonality,
   spanPhrase,
+  dayRangeLabel,
+  uncoveredSentence,
   weather,
   yearly,
 } from "@/data";
@@ -101,6 +103,44 @@ describe("station-list sentences on fixed inputs (spec 054)", () => {
     expect(listPhrase([])).toBe("");
     expect(listPhrase(["A"])).toBe("A");
     expect(listPhrase(["A", "B"])).toBe("A and B");
+  });
+});
+
+describe("the PM2.5 days no source holds, on fixed inputs (spec 056)", () => {
+  it("says nothing when every day is covered", () => {
+    expect(uncoveredSentence([])).toBeNull();
+  });
+
+  it("names one day, one range, and several ranges across a year end", () => {
+    expect(uncoveredSentence([{ from: "2026-12-31", to: "2026-12-31" }])).toBe(
+      "Readings for December 31, 2026 could not be recovered from any of the province's files, " +
+        "so that day is left out.",
+    );
+    expect(uncoveredSentence([{ from: "2026-12-21", to: "2026-12-31" }])).toBe(
+      "Readings for December 21 to December 31, 2026 could not be recovered from any of the " +
+        "province's files, so those days are left out.",
+    );
+    expect(
+      uncoveredSentence([
+        { from: "2026-02-27", to: "2026-03-01" },
+        { from: "2026-12-30", to: "2027-01-02" },
+        { from: "2027-07-04", to: "2027-07-04" },
+      ]),
+    ).toBe(
+      "Readings for February 27 to March 1, 2026; December 30, 2026 to January 2, 2027; and " +
+        "July 4, 2027 could not be recovered from any of the province's files, so those days are left out.",
+    );
+    // two single days are two days, and still read as two items
+    expect(
+      uncoveredSentence([
+        { from: "2026-03-01", to: "2026-03-01" },
+        { from: "2026-03-03", to: "2026-03-03" },
+      ]),
+    ).toBe(
+      "Readings for March 1, 2026; and March 3, 2026 could not be recovered from any of the " +
+        "province's files, so those days are left out.",
+    );
+    expect(dayRangeLabel({ from: "2028-02-28", to: "2028-03-01" })).toBe("February 28 to March 1, 2028");
   });
 });
 
@@ -317,6 +357,12 @@ describe("generated data contracts", () => {
     // coverage spans the trip archive and the verified/unverified split is real
     expect(airquality.coverage.firstDay! <= "2017-01-31").toBe(true);
     expect(airquality.verifiedThrough >= "2024-12-31").toBe(true);
+    // days no source holds (spec 056): ordered, well-formed ranges
+    expect(Array.isArray(airquality.uncovered)).toBe(true);
+    for (const [i, range] of airquality.uncovered.entries()) {
+      expect(range.from <= range.to).toBe(true);
+      if (i > 0) expect(airquality.uncovered[i - 1].to < range.from).toBe(true);
+    }
     // the known 2017 and 2020 events register; totals stay plausible
     const eventYears = airquality.events.map((e) => e.year);
     expect(eventYears).toContain(2017);

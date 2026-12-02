@@ -175,6 +175,41 @@ export function cannotPlaceSentence(m: Meta): string | null {
   return `${subject}: ${listPhrase(names)}. No location is estimated.`;
 }
 
+// --- air quality (spec 056)
+
+/** Whole days from one ISO date to another, counted from the strings so no
+ * time zone can shift them. */
+function daysBetween(from: string, to: string): number {
+  const utc = (iso: string) =>
+    Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
+}
+
+/** "December 31, 2026", "December 21 to December 31, 2026" or
+ * "December 30, 2026 to January 2, 2027" */
+export function dayRangeLabel(range: { from: string; to: string }): string {
+  if (range.from === range.to) return longDate(range.from);
+  const from = longDate(range.from);
+  return range.from.slice(0, 4) === range.to.slice(0, 4)
+    ? `${from.slice(0, from.lastIndexOf(","))} to ${longDate(range.to)}`
+    : `${from} to ${longDate(range.to)}`;
+}
+
+/** The days of PM2.5 readings that no file in the province's archive still
+ * holds; null when there are none, which is the normal case. Ranges are
+ * joined with semicolons, since each label already carries commas. */
+export function uncoveredSentence(ranges: { from: string; to: string }[]): string | null {
+  if (ranges.length === 0) return null;
+  const days = ranges.reduce((sum, r) => sum + daysBetween(r.from, r.to) + 1, 0);
+  const labels = ranges.map(dayRangeLabel);
+  const list =
+    labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join("; ")}; and ${labels[labels.length - 1]}`;
+  return (
+    `Readings for ${list} could not be recovered from any of the province's files, ` +
+    `so ${days === 1 ? "that day is" : "those days are"} left out.`
+  );
+}
+
 // --- overview metrics
 
 /** The Active stations caption (spec 054). The count includes stations Mobi

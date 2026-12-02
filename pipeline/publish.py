@@ -12,9 +12,12 @@ Usage: python pipeline/publish.py [--db PATH]
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import json
+import re
 import sys
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -173,6 +176,109 @@ def build_station_list(con) -> dict:
     }
 
 
+PM25_FILE = re.compile(r"pm25-(\d{4})\.csv")
+
+
+def pm25_overlaps(paths: list[Path]) -> list[str]:
+    """Problems with who owns a PM2.5 day; empty when each day and station is
+    in one file only, named for the day's year, with at most 24 hours.
+
+    v_pm25_daily groups every pm25-*.csv by day and station, so a day in two
+    files would be pooled silently (up to 48 hours and a blended mean). The
+    fetcher keeps one owner per day (spec 056); this is the backstop.
+    """
+    problems: list[str] = []
+    files: dict[tuple[str, str], set[str]] = defaultdict(set)
+    hours: Counter[tuple[str, str]] = Counter()
+    for path in paths:
+        match = PM25_FILE.fullmatch(path.name)
+        if not match:
+            problems.append(f"{path.name} is not named pm25-YEAR.csv")
+            continue
+        stray = 0
+        with path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                key = (row["obs_date"], row["station_name"])
+                files[key].add(path.name)
+                hours[key] += 1
+                stray += not row["obs_date"].startswith(f"{match.group(1)}-")
+        if stray:
+            problems.append(f"{path.name} holds {stray} rows of another year")
+    shared = sorted(key for key, names in files.items() if len(names) > 1)
+    if shared:
+        day, station = shared[0]
+        problems.append(
+            f"{len(shared)} day and station pairs are in more than one file "
+            f"(first: {day} {station} in {', '.join(sorted(files[shared[0]]))})"
+        )
+    over = sorted(key for key, n in hours.items() if n > 24)
+    if over:
+        day, station = over[0]
+        problems.append(
+            f"{len(over)} day and station pairs have more than 24 hours "
+            f"(first: {day} {station}, {hours[over[0]]} hours)"
+        )
+    return problems
+
+
+def verify_pm25_inputs(reference: dict, data_raw: Path) -> None:
+    """Fail unless the kept PM2.5 files are exactly the manifest's, byte for
+    byte, and no two of them share a day (specs 047 and 056).
+
+    Mirrors the ICBC check below: v_pm25_daily globs airquality/pm25-*.csv,
+    so a truncated year, a stray file or an overlap would otherwise shift
+    smokeDayCount silently instead of failing here.
+    """
+    manifest_pm25: set[str] = set()
+    for _, entry in sorted(reference["years"].items()):
+        pm25_path = data_raw / entry["file"]
+        if not pm25_path.exists():
+            raise SystemExit(f"missing {pm25_path}; run pipeline/airquality_fetch.py")
+        if common.sha256_file(pm25_path) != entry["sha256"]:
+            raise SystemExit(
+                f"{pm25_path.name} does not match its manifest checksum. Do not rebuild over "
+                "it: for an unverified year it may be the only copy of days the province's "
+                "archive has dropped. Restore the file, or its entry in pipeline/manifest.json, "
+                "from the run that wrote it; or delete the file and run "
+                "pipeline/airquality_fetch.py to rebuild that year from the archive alone "
+                "(pipeline/README.md, Air quality)."
+            )
+        manifest_pm25.add(pm25_path.name)
+    kept = sorted((data_raw / "airquality").glob("pm25-*.csv"))
+    on_disk_pm25 = {p.name for p in kept}
+    if on_disk_pm25 != manifest_pm25:
+        raise SystemExit(
+            f"airquality/ holds {sorted(on_disk_pm25)} but the manifest records "
+            f"{sorted(manifest_pm25)}; the publish views read every pm25-*.csv"
+        )
+    problems = pm25_overlaps(kept)
+    if problems:
+        raise SystemExit("PM2.5 files do not give each day one owner: " + "; ".join(problems))
+
+
+def last_verified_day(aq_rows: list[dict], through: int | None) -> str:
+    """The last verified day with trips, no later than the manifest's
+    `verified_through` year: the end of the unbroken run of verified years,
+    so a verified year after an unverified gap does not move it (spec 056)."""
+    return str(
+        max(
+            (r["date_key"] for r in aq_rows
+             if r["verified"] and (through is None or r["date_key"].year <= through)),
+            default="",
+        )
+    )
+
+
+def pm25_uncovered(reference: dict) -> list[dict[str, str]]:
+    """The day ranges the fetcher could not recover from any source."""
+    ranges = [
+        {"from": r["from"], "to": r["to"]}
+        for entry in reference["years"].values()
+        for r in entry.get("uncovered", [])
+    ]
+    return sorted(ranges, key=lambda r: r["from"])
+
+
 def build_artifacts(con) -> dict[str, object]:
     window = rows(con, "SELECT * FROM v_window")[0]
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -318,32 +424,12 @@ def build_artifacts(con) -> dict[str, object]:
     # day's reference is the mean of clear days in the SAME year and month,
     # so seasonality can never masquerade as an air-quality effect.
     #
-    # Verify the PM2.5 inputs against the manifest first (spec 047, mirroring
-    # the ICBC check below): v_pm25_daily globs airquality/pm25-*.csv, so a
-    # truncated year or a stray file would otherwise shift smokeDayCount
-    # silently instead of failing here.
     aq_reference = common.load_manifest().get("reference", {}).get("bc_env_airquality")
     if not aq_reference:
         raise SystemExit(
             "manifest has no reference.bc_env_airquality; run pipeline/airquality_fetch.py first"
         )
-    manifest_pm25: set[str] = set()
-    for year_key, entry in sorted(aq_reference["years"].items()):
-        pm25_path = common.DATA_RAW / entry["file"]
-        if not pm25_path.exists():
-            raise SystemExit(f"missing {pm25_path}; run pipeline/airquality_fetch.py")
-        if common.sha256_file(pm25_path) != entry["sha256"]:
-            raise SystemExit(
-                f"{pm25_path.name} does not match its manifest checksum; "
-                "re-run pipeline/airquality_fetch.py --force"
-            )
-        manifest_pm25.add(pm25_path.name)
-    on_disk_pm25 = {p.name for p in (common.DATA_RAW / "airquality").glob("pm25-*.csv")}
-    if on_disk_pm25 != manifest_pm25:
-        raise SystemExit(
-            f"airquality/ holds {sorted(on_disk_pm25)} but the manifest records "
-            f"{sorted(manifest_pm25)}; the publish views read every pm25-*.csv"
-        )
+    verify_pm25_inputs(aq_reference, common.DATA_RAW)
 
     aq_rows = rows(con, """
         WITH daily AS (
@@ -400,14 +486,15 @@ def build_artifacts(con) -> dict[str, object]:
         "source": {"catalogueRecord": aq_reference["source"]},
         "licence": aq_reference["licence"],
         "smokeThresholdUgM3": 25,
-        "verifiedThrough": str(
-            max((r["date_key"] for r in aq_rows if r["verified"]), default="")
-        ),
+        "verifiedThrough": last_verified_day(aq_rows, aq_reference.get("verified_through")),
         "coverage": {
             "firstDay": str(aq_rows[0]["date_key"]) if aq_rows else None,
             "lastDay": str(aq_rows[-1]["date_key"]) if aq_rows else None,
             "days": len(aq_rows),
         },
+        # Days of a finished year that no file in the province's archive
+        # still holds (spec 056). Empty normally; the methodology names them.
+        "uncovered": pm25_uncovered(aq_reference),
         "smokeDayCount": len(smoke_days),
         # Two summaries of the same per-day, within-month comparison: the mean
         # is pulled around by the September 2020 event; the median is the

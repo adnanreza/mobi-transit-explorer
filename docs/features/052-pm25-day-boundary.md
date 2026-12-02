@@ -35,6 +35,8 @@ Known and left alone:
 - *The January rollover, older than this diff.* The first fetch after 2027-01-01 will overwrite pm25-ytd.csv with 2027 only. BC ENV published the 2025 annual file on 2026-08-12, so 2026's 323 days and its two smoke days would drop out of the chapter for months, the same quiet loss spec 049 caught for 2025. Its own fix, before the January refresh.
 - *A midnight stamp on January 1 in a year-to-date file.* It would be filed under December 31 of the year before, a day the annual file owns, and that day would count 25 hours. No such row exists today (zero at any station). To be guarded with the rollover fix.
 
+*Correction, 2026-12-01 (spec 056):* the two notes above assume the year-to-date file resets on January 1. It does not. It holds every day since the last verified year and drops a year when that year's verified file is published, so in January 2027 it will hold 2026 and 2027. Under the old fetcher the quiet loss they describe would have come with the first refresh after the verified 2026 file appears, around August 2027. Spec 056 gives each year its own file, reads which years are verified from the archive, and guards the January 1 midnight row.
+
 ## Verification
 
 - Pipeline: `airquality_fetch.py` alone, exit 0; `publish.py` 389.8 KB raw / 84.0 KB gzip; `make check-artifacts` PASS, 16 of 16 ok. `quality_report.py` does not read PM2.5 and was not rerun; check-artifacts regenerates docs/data-quality-report.md and forecast.json and both match.
