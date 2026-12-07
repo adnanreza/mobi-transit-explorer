@@ -53,8 +53,13 @@ An independent adversarial review of `main..HEAD` returned `SHIP WITH FIXES` and
 ## Verification
 
 - Gates rerun after review fixes: `npm run typecheck` clean; Vitest 186 passed across 30 files; `npm run build` green (`dist/_headers` 19 exact-path rules); Playwright E2E 26 passed; pytest 244 passed; `make check-artifacts` PASS (17 of 17 ok).
-- Post-deploy check (once `dist/` is uploaded to Cloudflare Pages): verify that an existing asset under `/assets/` returns `200` with `cache-control: public, max-age=31536000, immutable` (not clamped by the custom domain's 4-hour zone Browser Cache TTL noted in spec 055) and that a missing `/assets/does-not-exist-12345.js` still returns `404` with `cache-control: no-store`.
+- Deployed to Cloudflare Pages (`705a8cb4.mobi-transit-explorer.pages.dev` → `https://mobi-transit-explorer.adnanreza.com`) and verified live:
+  - Existing hashed assets (`/assets/index-BvhLOS54.js`, `/assets/index-B5FrlCj1.css`, `/assets/inter-tight-latin-wght-normal-DX-nOvPD.woff2`, `/assets/stations-CmknXbCc.js`, `/assets/FlowsSection-C6qII819.js`): `HTTP/2 200`, `cache-control: public, max-age=31536000, immutable` (not clamped by the custom domain's 4-hour zone TTL).
+  - Missing paths tested twice each (`/assets/does-not-exist-12345.js`, `/assets/does-not-exist-12345.css`, `/no-such-page`, `/robots.txt`, `/favicon.ico`): `HTTP/2 404`, `cache-control: no-store`, no `age` or `expires` header (spec 055 preserved).
+  - `/` returns `200`, `cache-control: public, max-age=0, must-revalidate`, with `og:image*` and `twitter:*` tags; `/og-image.png` returns `200`, `image/png`.
+  - Live browser smoke check: 11 charts drawn, Forecast and Methodology rendered, MapLibre canvas loaded with theme double-flip intact, `/#methodology` landed at `y = 96 px`, zero console/page errors.
+  - Live CWV before → after (mobile 390×844, 4× CPU, Fast 4G): FCP/LCP `1,792 ms → 1,612 ms`, TBT `385 ms → 252 ms`, CLS `0.000 → 0.000`; desktop TBT `30 ms → 10 ms`.
 
 ## Lifecycle
 
-Branch `perf/059-entry-bundle-and-caching` from `main` at `28986fc` → live CWV + sourcemap audit → spec 055 `_headers` check → exact-path `dist/_headers` plugin + lazy Forecast/Methodology + split `src/data/flows.ts` → local before/after measurement → gates green → commit `790e91b` → pre-merge adversarial diff review (`SHIP WITH FIXES`) → fixes above → gates rerun → commit → merge to `main` → push.
+Branch `perf/059-entry-bundle-and-caching` from `main` at `28986fc` → live CWV + sourcemap audit → spec 055 `_headers` check → exact-path `dist/_headers` plugin + lazy Forecast/Methodology + split `src/data/flows.ts` → local before/after measurement → gates green → commit `790e91b` → pre-merge adversarial diff review (`SHIP WITH FIXES`) → fixes above → gates rerun → commit → merge to `main` → push → Cloudflare Pages deploy → live post-deploy checks.

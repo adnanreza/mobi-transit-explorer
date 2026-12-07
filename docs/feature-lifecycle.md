@@ -54,3 +54,4 @@ Only after tests and review pass:
 4. Delete the local feature branch.
 5. Clean temporary artifacts such as screenshots, debug files, generated notes, and unused test artifacts.
 6. Do not delete any remote feature branch unless explicitly instructed.
+7. If the change affects the shipped app (`dist/`), build and deploy to Cloudflare Pages (`npm run build && npx --yes wrangler pages deploy dist --project-name=mobi-transit-explorer --branch=main`), then run a live post-deploy check against `https://mobi-transit-explorer.adnanreza.com`.
