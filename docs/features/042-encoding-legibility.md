@@ -2,7 +2,7 @@
 
 ## Context
 
-Owner review of the new Coverage view: "shouldn't the legend say these are missing — the big blue circles alone are not clear enough?" Correct — the legend used abstract text glyphs (●/◌) that didn't resemble the map marks and never used the word that carries the meaning. That prompted an audit of the whole project for the same class of gap: visual encodings whose meaning is implied but never stated.
+Review of the new Coverage view flagged a legend gap: "shouldn't the legend say these are missing — the big blue circles alone are not clear enough?" Correct — the legend used abstract text glyphs (●/◌) that didn't resemble the map marks and never used the word that carries the meaning. That prompted an audit of the whole project for the same class of gap: visual encodings whose meaning is implied but never stated.
 
 ## Findings and fixes
 

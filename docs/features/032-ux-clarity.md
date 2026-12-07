@@ -1,10 +1,10 @@
-# Feature 032 - UX Clarity Fixes (owner feedback)
+# Feature 032 - UX Clarity Fixes
 
 Branch: `feature/ux-clarity`
 
 ## Goal
 
-Four confusions reported by the owner, fixed:
+Four points of confusion surfaced during review, fixed:
 
 1. **Flows chart "doesn't change" on station select.** Verified it does update
    (values, axis, caption), but nothing announces it — and commuter stations

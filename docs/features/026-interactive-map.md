@@ -7,7 +7,7 @@ Branch: `feature/interactive-map`
 Upgrade the map from a static SVG to a zoomable, pannable MapLibre GL map on
 a real basemap, so viewers can zoom from the whole network down to a single
 intersection and trust what they see. Supersedes spec 021's no-map-library
-decision at the product owner's request; the SVG map proved the data, this
+decision; the SVG map proved the data, this
 makes it explorable.
 
 ## Decisions

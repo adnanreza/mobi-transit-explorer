@@ -2,7 +2,7 @@
 
 ## Context
 
-Owner idea: Vancouver has official air quality data the way it has official weather data, so the site should be able to ask whether the rain city that rides anyway also rides through wildfire smoke. An independent model review of the first plan draft refuted three of its factual claims, so this spec was preceded by a feasibility pass (2026-07-29) whose results are recorded below. Everything in Data feasibility is verified against the actual files, not documentation.
+Motivation: Vancouver has official air quality data the way it has official weather data, so the site should be able to ask whether the rain city that rides anyway also rides through wildfire smoke. An independent model review of the first plan draft refuted three of its factual claims, so this spec was preceded by a feasibility pass (2026-07-29) whose results are recorded below. Everything in Data feasibility is verified against the actual files, not documentation.
 
 Wildfire smoke overlaps the whole trip archive: August 2017, August 2018, September 2020, and the 2021-2023 seasons. The 2017 file already shows the signal (Clark Drive peaks at 66.8 ug/m3 hourly that August, several times a clean summer day).
 
@@ -14,7 +14,7 @@ Wildfire smoke overlaps the whole trip archive: August 2017, August 2018, Septem
 - **Stations, empirically**: seven Metro stations report complete hourly PM2.5 in both 2017 and 2024 (Burnaby Kensington Park, Burnaby South, North Vancouver Mahon Park, North Vancouver Second Narrows, Richmond South, Vancouver Clark Drive, Vancouver International Airport #2). **Vancouver Clark Drive (EMS E249482 area, 49.2603, -123.0778) is the only one inside Mobi's service area** and has full 2017 coverage. Kitsilano and Robson Square do not appear in the PM2.5 files at all, and the metadata's opened date for Clark Drive (2018) contradicts its actual 2017 data. Lesson recorded: station coverage is derived from the data files, never from the metadata sheet.
 - **Siting caveat, handled by design**: Clark Drive sits beside a truck route, so its baseline overstates traffic pollution. Regional smoke spikes at every station at once; local traffic does not. The smoke-day flag therefore requires corroboration (below).
 
-## Changes (to implement on owner go)
+## Changes
 
 1. **Fetch** — pipeline/airquality_fetch.py mirroring weather_fetch.py: annual PM25.csv per year 2017-2024 plus the year-to-date file, filtered to the two stations of record, written to data-raw/airquality/. Manifest gains `reference.bc_env_airquality` shaped like `ec_weather` ({station, years: {YEAR: {file, usable_days, sha256, fetched_at}}}); inventory.py already handles non-file reference entries generically (spec 039).
 2. **Daily aggregation** — two series per day from hourly rows: mean PM2.5 (model candidate) and 24-hour mean for the smoke flag. **Smoke day** = 24h mean over 25 ug/m3 at Vancouver Clark Drive AND over 25 at Burnaby Kensington Park (the corroborating regional station). The dual-station rule separates regional smoke from local traffic and is stated in the methodology.

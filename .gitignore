@@ -45,3 +45,4 @@ Thumbs.db
 .pnpm-store/
 .yarn/
 .playwright-mcp/
+.wrangler/

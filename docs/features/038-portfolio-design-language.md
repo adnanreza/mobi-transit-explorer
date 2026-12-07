@@ -4,7 +4,7 @@
 
 adnanreza.com lists this explorer as a project; the two should read as one body of work. The portfolio's design language is quiet-editorial: cool paper and near-black ink, hairline rules instead of cards and shadows, Inter Tight for display and body, JetBrains Mono for uppercase micro-labels, one restrained blue used almost exclusively for links and data. The explorer currently speaks shadcn: white cards with 12px radii and soft shadows, filled Mobi-blue buttons, system fonts, light-only.
 
-Owner decisions: portfolio blue replaces Mobi blue everywhere; full dark-mode parity with a nav toggle; Inter Tight + JetBrains Mono self-hosted. No copy, layout, or IA changes — sections, scrollspy, accessibility work from specs 032–037 all stay.
+Design decisions: portfolio blue replaces Mobi blue everywhere; full dark-mode parity with a nav toggle; Inter Tight + JetBrains Mono self-hosted. No copy, layout, or IA changes — sections, scrollspy, accessibility work from specs 032–037 all stay.
 
 ## The measured design language
 
@@ -95,8 +95,8 @@ No copy edits, no section restructuring, no scrollspy/nav behavior changes, no c
 - Contrast spot-checks: `#636a6f` on `#f7f9fb` ≈ 5.4:1 and `#959595` on `#0b0b0b` ≈ 7.4:1 (AA for the 11px eyebrows); accent link `#196ea9` on paper ≈ 4.9:1, `#5fa5de` on `#0b0b0b` ≈ 7:1.
 - Reduced-motion handling is unchanged (reveals, pulses, smooth scroll all still gated).
 - Font payload at runtime: latin variable woff2 only — Inter Tight 44.9 KB + JetBrains Mono 40.4 KB ≈ 85 KB, under the ~160 KB budget (other subsets load only via unicode-range if needed).
-- Remaining for the owner: on-device pass in both themes, side by side with adnanreza.com, before deploy.
+- Remaining before deploy: on-device pass in both themes, side by side with adnanreza.com.
 
 ## Lifecycle
 
-Branch `feat/038-portfolio-design-language` → implement in the order above (tokens → fonts → plumbing → components → charts → map) → verify → merge to main → deploy to CF Pages → owner checks the custom domain in light and dark.
+Branch `feat/038-portfolio-design-language` → implement in the order above (tokens → fonts → plumbing → components → charts → map) → verify → merge to main → deploy to CF Pages → final check on the custom domain in light and dark.

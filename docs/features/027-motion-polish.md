@@ -29,7 +29,7 @@ themselves as they arrive, a scrollspy nav, and quiet icons on the hero CTAs.
   `ChartReveal` treats `MODE === "test"` as visible and `useCountUp`
   initializes display state to the final string.
 - CTA icons: lucide `Bike` on "See the map", `Database` on "How the data
-  works" (owner's choice), 16 px, nudging 2 px on hover.
+  works", 16 px, nudging 2 px on hover.
 
 ## Files
 

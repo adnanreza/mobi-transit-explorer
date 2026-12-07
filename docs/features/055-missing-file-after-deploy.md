@@ -10,7 +10,7 @@ What happened, reproduced against the live site:
 - A request for one of the new files that reaches a server without it gets no "not found". The site had no `404.html`, and Cloudflare Pages treats a site without one as a single-page application: it answers every unknown address with the home page and status 200. `curl` on a made-up address under `/assets/` returned `HTTP 200`, `content-type: text/html` and `cache-control: public, max-age=14400, must-revalidate`.
 - So the browser asked for a script, received the home page, refused to run HTML as a script, and then kept that answer for four hours. Every visit in that time reused it. The section's boundary (spec 051) kept the rest of the page up and showed its message, as designed, but the section stayed broken until the cache entry expired or the next deploy renamed the file.
 
-This predates spec 051 for the one lazily loaded file the site then had (the map). Spec 051 made it eight files at page load, so it became likely for anyone who opens the site within a minute of a deploy. The owner does exactly that.
+This predates spec 051 for the one lazily loaded file the site then had (the map). Spec 051 made it eight files at page load, so it became likely for anyone who opens the site within a minute of a deploy, which happens on every post-deploy check.
 
 An earlier guess, that a file kept its name across deploys while its contents changed, was tested and is wrong: building the previous release separately gave no file with the same name and different contents. Files whose contents did not change keep their names (six did between the two most recent deploys), which is correct.
 

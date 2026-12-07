@@ -18,7 +18,7 @@ Four more stations have counted departures in the window and no location in any 
 
 Earlier releases lost stations the same way, and in summer, not winter. 0054 Expo & Carrall and 0218 Carrall & Seawall are in neither July copy and in no stations.json before spec 050, though both had departures in 11 of the 12 months of the window the June 2026 release used. Neither had any departures in June 2026 and both had few in July (15 and 95). Both are back in the December copy. 0211 14th & Alder is in the July 9 copy and absent from the July 21 copy, so the spec 039 and spec 049 releases (df8c14d, 1c6ac92) left it off the map, though it had 409 departures in June 2026 (258 in July, none in August). It is back in the December copy.
 
-The owner decided:
+Decisions:
 
 1. Every station Mobi has dropped that still has a counted departure in the window and a known location stays on the map: all three above.
 2. The window is 12 months, counted from the station's last counted departure, not from any activity. It is the trailing-12-month window the station statistics already use, anchored at the last complete source month.

@@ -32,9 +32,12 @@ python3 -m venv .venv
 #    Stages are individually re-runnable via --stage.
 .venv/bin/python pipeline/etl.py --stage all
 
-# 5. Fetch Environment Canada daily weather. publish.py and train_model.py
-#    both read data-raw/weather/, so this must run before them.
+# 5. Fetch Environment Canada daily weather, BC ENV hourly PM2.5, and ICBC
+#    cyclist crashes (one at a time — see Monthly refresh). publish.py reads
+#    all three, and train_model.py reads data-raw/weather/, so run these first.
 .venv/bin/python pipeline/weather_fetch.py
+.venv/bin/python pipeline/airquality_fetch.py
+.venv/bin/python pipeline/icbc_fetch.py
 
 # 6. Publish app artifacts: JSON aggregates + simplified land geometry.
 .venv/bin/python pipeline/publish.py
@@ -47,6 +50,10 @@ python3 -m venv .venv
 
 # 8. Train the ridership model -> src/data/generated/forecast.json.
 .venv/bin/python pipeline/train_model.py
+
+# Optional (deliberate re-runs only, not part of monthly refreshes):
+# .venv/bin/python pipeline/census_fetch.py
+# .venv/bin/python pipeline/equity_catchments.py
 
 # Tests (no network)
 .venv/bin/python -m pytest pipeline/tests
@@ -107,11 +114,12 @@ When Mobi publishes a new month: rerun the commands above in order
 deploy: Cloudflare Pages is a direct upload here, so build and upload `dist/`
 afterwards (the repo README's Deployment section has the details).
 
-Run the fetchers one at a time. `download`, `weather_fetch`, and
-`airquality_fetch` each load `manifest.json`, update their own entries, and
+Run the fetchers one at a time. `download`, `weather_fetch`, `airquality_fetch`,
+and `icbc_fetch` each load `manifest.json`, update their own entries, and
 write the whole file back, so two running at once lose one side's checksums
 (it happened on the July 2026 run; `inventory` does not checksum the weather
-reference, so nothing caught it). After a full run, `git diff pipeline/manifest.json`
+reference, so nothing caught it; `icbc_fetch` only updates annually when ICBC
+refreshes its crash dataset). After a full run, `git diff pipeline/manifest.json`
 should show the new month, new content for the current `ec_weather` year, the
 `bc_env_airquality` changes listed under "Air quality" below,
 `gbfs_station_information` when the
