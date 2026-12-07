@@ -76,6 +76,7 @@ unless noted. Full detail lives in `docs/features/NNN-*.md`.
 | 056 | Air-quality fetcher tracks BC ENV verified archive automatically |
 | 057 | Leisure destination rule includes Spanish Banks |
 | 058 | Public repo presentation, license split, doc sync, and DX polish |
+| 059 | Lighter entry bundle, split flow data, and exact-path immutable asset caching |
 
 ## Deployment
 

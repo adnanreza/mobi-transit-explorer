@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "playwright/test";
 
 // Spec 051. The page used to draw its charts on canvases that were mounted
@@ -120,9 +122,53 @@ test("the first screen does not wait on the station data or the extended font", 
   const html = await (await page.request.get("/")).text();
   expect(html).not.toMatch(/stations-/);
   expect(html).not.toMatch(/InteractiveMap-/);
+  expect(html).not.toMatch(/WeatherModelBlock-/);
+  expect(html).not.toMatch(/Methodology-/);
+  expect(html).not.toMatch(/FlowsSection-/);
+  expect(html).not.toMatch(/select-/);
   // One Inter Tight file, preloaded; the 90 KB extended-Latin file is gone.
   expect(html).toMatch(/<link[^>]+rel="preload"[^>]+inter-tight-latin-wght-normal/);
   expect(requested.filter((name) => /latin-ext/.test(name))).toEqual([]);
+});
+
+test("dist/_headers pins immutable caching only to exact emitted asset paths", () => {
+  const distDir = path.resolve(process.cwd(), "dist");
+  const assetsDir = path.join(distDir, "assets");
+  const headers = fs.readFileSync(path.join(distDir, "_headers"), "utf8");
+
+  // Parse raw lines without trimming leading spaces so indentation mistakes fail.
+  const ruleLines = headers
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith("#"));
+
+  expect(ruleLines.length % 2).toBe(0);
+  const rulePaths: string[] = [];
+  for (let i = 0; i < ruleLines.length; i += 2) {
+    const pathLine = ruleLines[i];
+    const headerLine = ruleLines[i + 1];
+    expect(pathLine).toMatch(/^\/assets\/[^*:\s#?]+$/);
+    expect(headerLine).toBe("  Cache-Control: public, max-age=31536000, immutable");
+    rulePaths.push(pathLine);
+  }
+
+  const emittedAssets = fs
+    .readdirSync(assetsDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && !entry.name.endsWith(".map"))
+    .map((entry) => {
+      const rel = path.relative(assetsDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+      return `/assets/${rel}`;
+    })
+    .sort();
+
+  expect(rulePaths).toEqual(emittedAssets);
+  expect(rulePaths.length).toBeGreaterThan(0);
+  expect(rulePaths.length).toBeLessThanOrEqual(100);
+
+  // Spec 059: flows.json stays out of the stations chunk.
+  const stationChunk = emittedAssets.find((p) => /^\/assets\/stations-.*\.js$/.test(p));
+  expect(stationChunk).toBeTruthy();
+  const stationSource = fs.readFileSync(path.join(distDir, stationChunk!.slice(1)), "utf8");
+  expect(stationSource).not.toContain("networkDailyRebalancing");
 });
 
 // Phones. The first version of these charts passed every test above and still

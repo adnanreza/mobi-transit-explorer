@@ -1,7 +1,7 @@
 // The import path for the light app data: everything the first screens need.
 // Canonical data is the pipeline-generated JSON in ./generated. The two large
-// artifacts (stations and flows) and everything derived from them live in
-// ./stations, which the sections that need them load after first paint.
+// artifacts live in their own modules (./stations and ./flows), which the
+// sections that need them load after first paint.
 
 import type {
   AirQualityArtifact,

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { FlowsSection } from "@/components/flows/FlowsSection";
-import { flows, stationsArtifact } from "@/data/stations";
+import { flows } from "@/data/flows";
+import { stationsArtifact } from "@/data/stations";
 import { morningImporters, partYearNote, stationDayProfile } from "@/components/flows/flowsContent";
 import { valueY, yTicks } from "@/components/charts/scale";
 

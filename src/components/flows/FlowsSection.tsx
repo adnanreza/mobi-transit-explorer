@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { ChartBoundary } from "@/components/charts/ChartBoundary";
 import { LineChart, type LineSeries } from "@/components/charts/LineChart";
 import { StationFinder } from "@/components/StationFinder";
-import { flows, stationsArtifact } from "@/data/stations";
+import { flows } from "@/data/flows";
+import { stationsArtifact } from "@/data/stations";
 import {
   eveningExporters,
   morningImporters,
