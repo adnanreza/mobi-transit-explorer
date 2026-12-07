@@ -37,7 +37,7 @@ I've lived in Vancouver since 2015 and have never owned a car here. Mobi, walkin
  │ acquire → extract → clean → conform → model → publish│
  │ star schema: fact_trips + dim_station/date/membership│
  └──────────────────────┬──────────────────────────────┘
-                        ▼  ~88 KB gzipped JSON (committed)
+                        ▼  ~85 KB gzipped JSON (committed)
  ┌─────────────────────────────────────────────────────┐
  │ src/  (React + TypeScript + Vite, fully static)     │
  │ story charts · MapLibre map · explorer · methodology │
@@ -83,7 +83,7 @@ Absorbing a new Mobi release is a run, not a rebuild:
 3. `etl.py --stage all` rebuilds the warehouse. If the file's header doesn't match a known layout, the pipeline **stops loudly** (`UnknownColumns`) until the drift is mapped in `pipeline/mappings/column_eras.json`. Nothing is guessed.
 4. `publish.py` + `train_model.py` + `quality_report.py` regenerate every artifact, and `make check-artifacts` byte-compares the committed output against a fresh run before anything ships.
 5. The site's window copy ("as of …", year ranges, the span phrases, the footer freshness line) derives from `meta.sourceWindow`, so prose updates itself.
-6. This README does not: sweep it for counts that mirror the artifacts (active stations, file counts, trip totals) and update them by hand. `grep -nE '[0-9]{3}' README.md` against `src/data/generated/meta.json` is the whole job.
+6. This README does not: sweep it for counts that mirror the artifacts (active stations, file counts, trip totals) and update them by hand. `grep -nE '[0-9]{3}' README.md` against `src/data/generated/meta.json` is the whole job. Refresh `docs/images/*.png` and `public/og-image.png` periodically when headline totals move noticeably.
 
 **Case study, June 2026, the first live month** ([spec 039](docs/features/039-june-2026-data.md)): auto-detected from Mobi's page, zero header drift, one brand-new station (Callister Park – Fan Fest, opened for FIFA) that exercised a new-station edge case the data-contract tests caught, and one latent pipeline bug fixed. Drive link to production in a single run.
 

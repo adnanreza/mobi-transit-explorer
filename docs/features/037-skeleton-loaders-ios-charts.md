@@ -5,7 +5,7 @@
 Two linked issues. (1) Charts render blank on a real iPhone (Safari) —
 reported twice; the previous mount-timing fix (spec: threshold 0 + rootMargin,
 in `fix/mobile-charts`) did **not** resolve it on-device. (2) On a slow
-connection needs skeleton loaders for graphs / maps / tables.
+connection, the app needs skeleton loaders for graphs / maps / tables.
 
 Both are solved by the same architecture, so they ship together.
 

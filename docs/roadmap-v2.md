@@ -83,4 +83,4 @@ Cloudflare Pages, serving the static `dist/` build at `mobi-transit-explorer.adn
 
 ## Data license
 
-Mobi system data is used under the Mobi Data License Agreement (https://www.mobibikes.ca/en/system-data). Raw files are never committed. City of Vancouver datasets are used under the Open Government Licence - Vancouver. Both sources are credited in the app's methodology section.
+Mobi system data is used under the Mobi Data License Agreement (https://www.mobibikes.ca/en/system-data). Raw files are never committed. Full file-by-file data licensing and upstream attributions (City of Vancouver, Environment Canada, BC ENV, Statistics Canada, TransLink, ICBC, OpenFreeMap, and fonts) live in `DATA_LICENSE.md` and the app's methodology section.

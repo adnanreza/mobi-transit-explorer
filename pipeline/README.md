@@ -114,11 +114,12 @@ When Mobi publishes a new month: rerun the commands above in order
 deploy: Cloudflare Pages is a direct upload here, so build and upload `dist/`
 afterwards (the repo README's Deployment section has the details).
 
-Run the fetchers one at a time. `download`, `weather_fetch`, and
-`airquality_fetch` each load `manifest.json`, update their own entries, and
+Run the fetchers one at a time. `download`, `weather_fetch`, `airquality_fetch`,
+and `icbc_fetch` each load `manifest.json`, update their own entries, and
 write the whole file back, so two running at once lose one side's checksums
 (it happened on the July 2026 run; `inventory` does not checksum the weather
-reference, so nothing caught it). After a full run, `git diff pipeline/manifest.json`
+reference, so nothing caught it; `icbc_fetch` only updates annually when ICBC
+refreshes its crash dataset). After a full run, `git diff pipeline/manifest.json`
 should show the new month, new content for the current `ec_weather` year, the
 `bc_env_airquality` changes listed under "Air quality" below,
 `gbfs_station_information` when the

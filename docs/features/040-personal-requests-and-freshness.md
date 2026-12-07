@@ -2,7 +2,7 @@
 
 ## Context
 
-Two additions. First, a "Personal requests" section: the rider's counterpart to Signals — commuting daily on this network from 10th & Granville (well inside the network) to teach at Langara College, which the network doesn't reach. Second, a note on both the site and the GitHub README explaining how the project absorbs new data, now that June 2026 (spec 039) proved the flow live. The freshness story is a differentiator for both audiences: it's the difference between a one-off analysis and an operated data product.
+Two additions. First, a "Personal requests" section: the rider's counterpart to Signals, grounded in a daily commute from 10th & Granville (well inside the network) to teach at Langara College, which the network doesn't reach. Second, a note on both the site and the GitHub README explaining how the project absorbs new data, now that June 2026 (spec 039) proved the flow live. The freshness story is a differentiator for both audiences: it's the difference between a one-off analysis and an operated data product.
 
 ## Changes
 
