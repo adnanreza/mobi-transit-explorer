@@ -1,10 +1,10 @@
-// The heavy half of the app data: the per-station artifact (about 230 KB of
-// JSON), the flows artifact (about 110 KB) and every shape derived from them.
+// The per-station artifact (~232 KB of JSON) and every shape derived from it.
 // Only sections below the first screen import this module, and App loads
 // those sections lazily, so none of it is in the bundle the hero waits on.
+// Hourly station flows live in ./flows so sections that only need station
+// metadata do not pull the 108 KB flows payload (spec 059).
 
 import type {
-  FlowsArtifact,
   GeneratedOpportunity,
   GeneratedStation,
   StationsArtifact,
@@ -19,11 +19,9 @@ import type {
   TransitNode,
 } from "@/types";
 import stationsJson from "@/data/generated/stations.json";
-import flowsJson from "@/data/generated/flows.json";
 import { generatedOpportunities, lastCompleteYear } from "@/data";
 
 export const stationsArtifact = stationsJson as StationsArtifact;
-export const flows = flowsJson as FlowsArtifact;
 
 // Station x/y use the shared real-geometry projection (viewBox units) so
 // every map layer stays geographically consistent.

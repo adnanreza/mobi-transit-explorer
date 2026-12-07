@@ -2,13 +2,11 @@ import { lazy } from "react";
 import { Bike, Database } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Deferred } from "@/components/Deferred";
-import { Methodology } from "@/components/Methodology";
 import { OverviewCards } from "@/components/OverviewCards";
 import { PageSection } from "@/components/PageSection";
 import { RealMobiCharts } from "@/components/RealMobiCharts";
 import { Reveal } from "@/components/Reveal";
 import { StorySection } from "@/components/story/StorySection";
-import { WeatherModelBlock } from "@/components/story/WeatherModelBlock";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SectionGhost } from "@/components/Skeletons";
 import { Button } from "@/components/ui/button";
@@ -20,12 +18,17 @@ import {
   windowLabel,
 } from "@/data";
 
-// These four sections read the per-station and flow data (about 340 KB of
-// JSON between them). Loading them as separate files keeps that weight out of
-// the bundle the hero waits on; they start downloading as soon as the page
-// renders and each shows a still outline until it arrives. The outlines'
-// heights are the sections' measured heights at 390 px and 1280 px; widths
-// in between are approximate, and scroll anchoring absorbs the difference.
+// Below-the-fold sections that carry heavy UI or data dependencies (Radix
+// Select + Floating UI in Forecast, per-station and flow JSON in Flows/Map/
+// Signals/Requests, and the long Methodology case study) load as separate
+// files so the hero does not wait on them (specs 051, 059). They start
+// downloading as soon as the page renders and each shows a still outline until
+// it arrives. The outlines' heights match each section's measured heights at
+// 390 px and 1280 px; widths in between are approximate, and scroll anchoring
+// absorbs the difference.
+const WeatherModelBlock = lazy(() =>
+  import("@/components/story/WeatherModelBlock").then((m) => ({ default: m.WeatherModelBlock })),
+);
 const FlowsSection = lazy(() =>
   import("@/components/flows/FlowsSection").then((m) => ({ default: m.FlowsSection })),
 );
@@ -35,6 +38,9 @@ const OpportunityTable = lazy(() =>
 );
 const PersonalRequests = lazy(() =>
   import("@/components/PersonalRequests").then((m) => ({ default: m.PersonalRequests })),
+);
+const Methodology = lazy(() =>
+  import("@/components/Methodology").then((m) => ({ default: m.Methodology })),
 );
 
 const navItems = [
@@ -117,7 +123,9 @@ function App() {
             title="Forecast"
             description="What moves ridership: a model over the calendar and Environment Canada weather, graded each year on days it never saw. Pick a day."
           />
-          <WeatherModelBlock />
+          <Deferred what="the forecast widget" fallback={<SectionGhost className="min-h-[66rem] xl:min-h-[34rem]" />}>
+            <WeatherModelBlock />
+          </Deferred>
         </PageSection>
       </Reveal>
 
@@ -175,7 +183,9 @@ function App() {
             title="Methodology"
             description={`How ${sourceSpanLabel} of messy public files (${windowLabel}) become one dataset, what the connector score means, and what the data cannot say.`}
           />
-          <Methodology />
+          <Deferred what="the methodology section" fallback={<SectionGhost className="min-h-[682rem] xl:min-h-[340rem]" />}>
+            <Methodology />
+          </Deferred>
         </PageSection>
       </Reveal>
     </AppShell>

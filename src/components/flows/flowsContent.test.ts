@@ -3,7 +3,7 @@ import {
   morningImporters,
   stationDayProfile,
 } from "@/components/flows/flowsContent";
-import { flows } from "@/data/stations";
+import { flows } from "@/data/flows";
 import type { FlowsArtifact, StationFlows } from "@/data/contracts";
 
 function station(id: string, overrides: Partial<StationFlows> = {}): StationFlows {

@@ -2,6 +2,7 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { buildImmutableAssetHeaders } from "./src/lib/asset-headers";
 
 // The headline typeface is only discovered once the stylesheet has loaded and
 // text has been laid out, which puts it a round trip behind everything else.
@@ -29,8 +30,22 @@ function preloadHeadlineFont(): Plugin {
   };
 }
 
+function immutableAssetHeaders(): Plugin {
+  return {
+    name: "immutable-asset-headers",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      this.emitFile({
+        type: "asset",
+        fileName: "_headers",
+        source: buildImmutableAssetHeaders(Object.keys(bundle)),
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), preloadHeadlineFont()],
+  plugins: [react(), preloadHeadlineFont(), immutableAssetHeaders()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

@@ -45,7 +45,7 @@ I've lived in Vancouver since 2015 and have never owned a car here. Mobi, walkin
 ```
 
 - **Pipeline:** Python 3.11 + DuckDB. Transforms are plain SQL (`pipeline/sql/`). Over 9.6M raw rows in, 9.4M trips kept. Every drop and flag is accounted for, with exact current counts in the generated [data-quality report](docs/data-quality-report.md).
-- **App:** React 19, TypeScript, Vite, Tailwind, hand-built SVG charts, MapLibre GL (downloaded and started only when the reader nears the map). No backend, no API keys, no env vars. The host serves static files. The first screen waits on about 126 KB of gzipped JavaScript; the per-station data (about 75 KB) follows in its own file ([spec 051](docs/features/051-lighter-site.md)).
+- **App:** React 19, TypeScript, Vite, Tailwind, hand-built SVG charts, MapLibre GL (downloaded and started only when the reader nears the map). No backend, no API keys, no env vars. The host serves static files. The first screen waits on about 97 KB of gzipped JavaScript; the per-station data (about 40 KB) and hourly flow data (about 39 KB) follow in their own files ([spec 051](docs/features/051-lighter-site.md), [spec 059](docs/features/059-entry-bundle-and-caching.md)).
 - **The hard part, on purpose:** nine and a half years of format drift: 31 column layouts, five timestamp formats, three file containers, and broken Unicode in a Squamish-language station name, each handled by an explicit, tested rule. The trip files' bike-sensor temperature is unreliable (0° sentinels, impossible highs), so weather uses Environment Canada ambient data instead. Unknown drift stops the pipeline; nothing is guessed silently.
 
 ## Reproduce it

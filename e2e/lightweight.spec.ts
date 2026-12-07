@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "playwright/test";
 
 // Spec 051. The page used to draw its charts on canvases that were mounted
@@ -120,9 +122,32 @@ test("the first screen does not wait on the station data or the extended font", 
   const html = await (await page.request.get("/")).text();
   expect(html).not.toMatch(/stations-/);
   expect(html).not.toMatch(/InteractiveMap-/);
+  expect(html).not.toMatch(/WeatherModelBlock-/);
+  expect(html).not.toMatch(/Methodology-/);
+  expect(html).not.toMatch(/FlowsSection-/);
+  expect(html).not.toMatch(/select-/);
   // One Inter Tight file, preloaded; the 90 KB extended-Latin file is gone.
   expect(html).toMatch(/<link[^>]+rel="preload"[^>]+inter-tight-latin-wght-normal/);
   expect(requested.filter((name) => /latin-ext/.test(name))).toEqual([]);
+});
+
+test("dist/_headers pins immutable caching only to exact emitted asset paths", () => {
+  const distDir = path.resolve(process.cwd(), "dist");
+  const headers = fs.readFileSync(path.join(distDir, "_headers"), "utf8");
+  const rulePaths = headers
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("/"));
+  const emittedAssets = fs
+    .readdirSync(path.join(distDir, "assets"))
+    .filter((file) => !file.endsWith(".map"))
+    .map((file) => `/assets/${file}`)
+    .sort();
+
+  expect(rulePaths).toEqual(emittedAssets);
+  expect(rulePaths.length).toBeGreaterThan(0);
+  expect(rulePaths.length).toBeLessThanOrEqual(100);
+  expect(rulePaths.some((p) => p.includes("*"))).toBe(false);
 });
 
 // Phones. The first version of these charts passed every test above and still

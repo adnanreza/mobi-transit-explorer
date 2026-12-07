@@ -27,9 +27,9 @@ import {
   yearly,
 } from "@/data";
 import type { GeneratedStation, Meta, TransitStation } from "@/data/contracts";
+import { flows } from "@/data/flows";
 import {
   computeTransitCoverage,
-  flows,
   opportunities,
   southernmostDocks,
   stations,
