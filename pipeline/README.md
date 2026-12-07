@@ -32,9 +32,12 @@ python3 -m venv .venv
 #    Stages are individually re-runnable via --stage.
 .venv/bin/python pipeline/etl.py --stage all
 
-# 5. Fetch Environment Canada daily weather. publish.py and train_model.py
-#    both read data-raw/weather/, so this must run before them.
+# 5. Fetch Environment Canada daily weather, BC ENV hourly PM2.5, and ICBC
+#    cyclist crashes (one at a time — see Monthly refresh). publish.py reads
+#    all three, and train_model.py reads data-raw/weather/, so run these first.
 .venv/bin/python pipeline/weather_fetch.py
+.venv/bin/python pipeline/airquality_fetch.py
+.venv/bin/python pipeline/icbc_fetch.py
 
 # 6. Publish app artifacts: JSON aggregates + simplified land geometry.
 .venv/bin/python pipeline/publish.py
@@ -47,6 +50,10 @@ python3 -m venv .venv
 
 # 8. Train the ridership model -> src/data/generated/forecast.json.
 .venv/bin/python pipeline/train_model.py
+
+# Optional (deliberate re-runs only, not part of monthly refreshes):
+# .venv/bin/python pipeline/census_fetch.py
+# .venv/bin/python pipeline/equity_catchments.py
 
 # Tests (no network)
 .venv/bin/python -m pytest pipeline/tests

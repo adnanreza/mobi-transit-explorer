@@ -9,7 +9,7 @@ The forecast on the site (pipeline/train_model.py → src/data/generated/forecas
 - The card reported 2,758 training days, 654 test days (2025-01-01 to 2026-10-31), an average miss (MAE, mean absolute error: the average size of a miss in trips a day, ignoring direction) of 590 against a baseline's 863, and R² 0.718. It did not report that the misses ran one way: the average signed error was +426 trips a day. On August to October 2026 alone the model lost to its baseline, 701 against 660.
 - The baseline was a fixed table: the 2017 to 2024 average daily trips for each calendar month and day type (weekday or weekend). The site called it "seasonal-naive", a name that usually means "the same period last year".
 
-The owner decided four things, after seeing these results:
+Four decisions, after seeing these results:
 
 1. Retrain the graded forecast once a year. Each holdout year is predicted by a model trained only on the years before it: 2025 by a model trained through 2024, 2026 by one trained through 2025. No day is scored by a model that saw it.
 2. Roll each January by a fixed rule. A year joins training only once it is complete, and the last complete year is the one before the year of the data's last month. This is the same definition the site already uses for `lastCompleteYear` in src/data/index.ts. The year the data ends in never counts as complete, even when the data ends in December.

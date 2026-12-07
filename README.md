@@ -2,13 +2,25 @@
 
 **Live: [mobi-transit-explorer.adnanreza.com](https://mobi-transit-explorer.adnanreza.com)**
 
-Nine years of Vancouver bike share, 8+ million Mobi trips, cleaned, modeled, and told as an interactive data story.
+Nine and a half years of Vancouver bike share (2017–2026), 8.76 million countable Mobi trips, cleaned, modeled, and told as an interactive data story.
 
 I've lived in Vancouver since 2015 and have never owned a car here. Mobi, walking, and TransLink are how I actually move through this city, zero regrets. This project turns every monthly trip file Mobi has published (2017 to date) into a case study of both the network and the craft of handling messy public data. Built by [Adnan Reza](https://adnanreza.com) ([LinkedIn](https://www.linkedin.com/in/adnanreza/)).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/overview-light.png">
+  <img alt="Mobi Transit Explorer overview showing 8.76M countable trips, 26.3M km ridden, 265 active stations, 40% e-bike share, hourly departure curves, and busiest stations" src="docs/images/overview-dark.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/map-explorer-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/map-explorer-light.png">
+  <img alt="Interactive MapLibre map of Vancouver Mobi stations coloured by transit connector score, with Olympic Village Station selected and top destinations linked" src="docs/images/map-explorer-dark.png">
+</picture>
+
 ## What it shows
 
-- **Nine years of change**: growth from 547k annual trips to a 1.23M peak in 2023 (1.1M in 2025), the seasonal wave, the 2020 dip and recovery, e-bikes reaching a third of trips in three years, and how temperature moves ridership.
+- **Nine and a half years of change**: growth from 547k annual trips to a 1.23M peak in 2023 (1.1M in 2025), the seasonal wave, the 2020 dip and recovery, e-bikes reaching 40% of trips by 2026, wildfire-smoke drops, membership shifts, leisure vs utility riding, and an out-of-sample weather ridership model.
 - **A zoomable map of the real network**: 265 stations with trips in the last 12 months on a MapLibre basemap, each where Mobi's station feed lists it. The 3 that Mobi has since dropped from the feed are open circles where Mobi last listed them. Dots are sized by any year's volume (2017 shows the original downtown-only network), scored by transit connection, with shareable URL state.
 - **Operational findings that cite their evidence**: dock-capacity pressure, e-bike gaps, and underperforming transit connectors, each derived from an explicit rule.
 
@@ -25,7 +37,7 @@ I've lived in Vancouver since 2015 and have never owned a car here. Mobi, walkin
  │ acquire → extract → clean → conform → model → publish│
  │ star schema: fact_trips + dim_station/date/membership│
  └──────────────────────┬──────────────────────────────┘
-                        ▼  ~80 KB gzipped JSON (committed)
+                        ▼  ~88 KB gzipped JSON (committed)
  ┌─────────────────────────────────────────────────────┐
  │ src/  (React + TypeScript + Vite, fully static)     │
  │ story charts · MapLibre map · explorer · methodology │
@@ -75,11 +87,7 @@ Absorbing a new Mobi release is a run, not a rebuild:
 
 **Case study, June 2026, the first live month** ([spec 039](docs/features/039-june-2026-data.md)): auto-detected from Mobi's page, zero header drift, one brand-new station (Callister Park – Fan Fest, opened for FIFA) that exercised a new-station edge case the data-contract tests caught, and one latent pipeline bug fixed. Drive link to production in a single run.
 
-July 2026 ran as a routine month, and the pre-merge review of the diff caught two things the gates cannot see, a silent PM2.5 source-year rollover and seven unmapped FIFA-season passes, both fixed before shipping ([spec 049](docs/features/049-july-2026-data.md)).
-
-August to October 2026 landed together; the freshness gate caught the monthly GBFS refresh re-dating the equity study's dock list, which is now a frozen, checksummed file of its own ([spec 050](docs/features/050-aug-oct-2026-data.md)).
-
-Mobi's station feed lists only the stations Mobi runs today. When Mobi takes a station off the list, for a season or for good, its location goes with it, and so did its place on the map: the copy that run fetched, on December 1, left three stations with trips in the last 12 months off the map, Spanish Banks East among them. The pipeline now keeps the last listed location of every station in a committed record, and a dropped station stays on the map until the data runs 12 months past its last trip ([spec 054](docs/features/054-station-locations.md)).
+Subsequent monthly runs caught and hardened three more real-world drift classes: a silent PM2.5 source-year rollover and seven unmapped FIFA-season passes ([spec 049](docs/features/049-july-2026-data.md)), a frozen dock snapshot to keep the equity study from re-dating on monthly GBFS refreshes ([spec 050](docs/features/050-aug-oct-2026-data.md)), and a committed `station_locations.csv` history so seasonal or dropped stations stay on the map until 12 months past their last trip ([spec 054](docs/features/054-station-locations.md)).
 
 ## Tests
 
@@ -114,7 +122,7 @@ Cloudflare Pages serving `dist/` at [mobi-transit-explorer.adnanreza.com](https:
 
 ## License and credits
 
-**Code** is MIT-licensed (see `LICENSE`). **The MIT license does not extend to data**: the generated files under `src/data/generated/` and `docs/data-quality-report.md` are analysis outputs derived from Vancouver Bike Share Inc. (Mobi) system data, published here solely as source material for this independent, non-commercial analysis under the [Mobi Data License Agreement](https://www.mobibikes.ca/en/system-data); they may not be redistributed for commercial purposes or treated as MIT-licensed. Raw trip data is never committed. The files under `docs/data/` are adapted from Statistics Canada and TransLink open data and carry those licences (below), not MIT, except `docs/data/equity-dock-snapshot.json`, an unmodified copy of Mobi's GBFS `station_information` feed, which its publisher offers under the [Open Database License 1.0](https://spdx.org/licenses/ODbL-1.0.html). `pipeline/mappings/station_locations.csv` is derived from the same feed (each station's last listed location, name and capacity) and is offered under the same licence, not MIT.
+**Code** is MIT-licensed (see [LICENSE](LICENSE)). **The MIT license does not extend to data** (see [DATA_LICENSE.md](DATA_LICENSE.md) for the complete file-by-file breakdown). In summary: the generated files under `src/data/generated/` and `docs/data-quality-report.md` are analysis outputs derived from Vancouver Bike Share Inc. (Mobi) system data, published here solely as source material for this independent, non-commercial analysis under the [Mobi Data License Agreement](https://www.mobibikes.ca/en/system-data); they may not be redistributed for commercial purposes or treated as MIT-licensed. Raw trip data is never committed. The files under `docs/data/` are adapted from Statistics Canada and TransLink open data and carry those licences (below), not MIT, except `docs/data/equity-dock-snapshot.json`, an unmodified copy of Mobi's GBFS `station_information` feed, which its publisher offers under the [Open Database License 1.0](https://spdx.org/licenses/ODbL-1.0.html). `pipeline/mappings/station_locations.csv` is derived from the same feed (each station's last listed location, name and capacity) and is offered under the same licence, not MIT.
 
 On acquisition: `pipeline/download.py` mirrors the same publicly linked trip files that appear on VBS's system-data page: the same files a person clicks to download manually. Manually downloading files into `data-raw/` is an equally supported path (the checksum manifest verifies either). Questions about the agreement go to info@mobibikes.ca.
 

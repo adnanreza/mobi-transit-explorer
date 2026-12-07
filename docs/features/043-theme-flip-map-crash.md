@@ -2,7 +2,7 @@
 
 ## Context
 
-Owner report: switching themes blanks the whole page. Reproduced with Playwright against the production build: load the map, toggle the theme once — `#root` drops to zero children and the console shows MapLibre's "Error: Style is not done loading."
+Bug report: switching themes blanks the whole page. Reproduced with Playwright against the production build: load the map, toggle the theme once — `#root` drops to zero children and the console shows MapLibre's "Error: Style is not done loading."
 
 ## Root cause
 
@@ -23,4 +23,4 @@ It slipped through because the spec-041 verification toggled map modes but never
 
 ## Lifecycle
 
-Branch `fix/043-theme-flip-map-crash` → fix + boundary → verify → merge to main → push → deploy → owner re-tries the toggle that blanked it.
+Branch `fix/043-theme-flip-map-crash` → fix + boundary → verify → merge to main → push → deploy → re-test the theme toggle on live.

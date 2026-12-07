@@ -2,7 +2,7 @@
 
 ## Context
 
-Owner direction: a full pass on the copy. No em dashes (the tic reads as AI-written), and simpler, easier English throughout, while keeping the professional, researcher-like voice.
+Goal: a full pass on the copy. No em dashes (the tic reads as AI-written), and simpler, easier English throughout, while keeping the professional, researcher-like voice.
 
 ## Rules applied
 
@@ -24,4 +24,4 @@ Code comments were left alone; they are not copy.
 
 ## Lifecycle
 
-Branch `fix/044-copy-sweep` → sweep → verify → merge to main → push → deploy → owner reads a few sections aloud and flags anything that still sounds like a machine.
+Branch `fix/044-copy-sweep` → sweep → verify → merge to main → push → deploy → read sections aloud and flag anything that still sounds mechanical.

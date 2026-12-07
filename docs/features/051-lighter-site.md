@@ -2,7 +2,7 @@
 
 ## Context
 
-The owner reported that the animations felt heavy and that charts often did not load: a blank box where a chart should be. He added one of his own open tabs to the browser session, and in it both overview charts were mounted with canvases that held no drawn pixels.
+Animations felt heavy on the live site and charts often did not load: a blank box where a chart should be. Inspecting an open browser tab showed both overview charts mounted with canvases that held no drawn pixels.
 
 That state could not be reproduced on demand. Loading the live site fresh, loading it at `/#flows`, scrolling the whole page down and back, and repeating passes all drew every chart. What could be shown on the live site was that nothing ever repaints a chart that has lost its pixels. One canvas was wiped by hand and stayed blank through idle time, scrolling inside its mount window, visibility, focus and resize events, and pointer movement. It came back only after scrolling more than 600 px away and returning, which mounts a new canvas. So the trigger is unconfirmed. The leading candidate is the browser dropping canvas contents, which spec 037 diagnosed on an iPhone and never confirmed fixed. The missing recovery is confirmed.
 
@@ -14,7 +14,7 @@ Measured on the live site before this change:
 - One JavaScript file of 270 KB gzipped (913 KB raw) carrying all the data and Chart.js. The map file, about another 275 KB gzipped, downloaded at page load and started WebGL and tile fetches, though the map sits about 10,000 px down.
 - Three font files, 175 KB, of which 90 KB was the extended-Latin file.
 
-The owner chose, from options: rebuild the charts as SVG; keep one short fade per section and drop the rest of the motion; defer the map, split out the data, trim the fonts and stop animating the hero.
+Direction chosen: rebuild the charts as SVG; keep one short fade per section and drop the rest of the motion; defer the map, split out the data, trim the fonts and stop animating the hero.
 
 ## Changes
 
@@ -95,10 +95,10 @@ Left as found: one deep-link run in the review did not scroll to its section (`#
 
 Not verified:
 
-- A real iPhone, where spec 037 placed the blank charts. An SVG has no backing store for Safari to purge, so the failure class is gone by construction, but nobody has looked at the new charts on the device. *Checked afterwards, on 2026-12-01:* the owner looked at the live site in Safari on an iPhone, after specs 051 to 057 had shipped, and the charts look good. That is a look at the page, not a test of each path: the recovery in spec 055 was not exercised on the device.
-- The owner's own look at the new charts. Every chart is redrawn and the page moves differently, so this stops before deploy.
+- A real iPhone, where spec 037 placed the blank charts. An SVG has no backing store for Safari to purge, so the failure class is gone by construction, but nobody had looked at the new charts on the device before shipping. *Checked afterwards, on 2026-12-01:* verified on the live site in Safari on an iPhone, after specs 051 to 057 had shipped, and the charts look good. That is a look at the page, not a test of each path: the recovery in spec 055 was not exercised on the device.
+- Visual review of the new charts before deploy. Every chart is redrawn and the page moves differently, so this stopped before deploy for a manual look.
 - Sizes on Cloudflare, which compresses with Brotli and will come in under the gzip figures above.
 
 ## Lifecycle
 
-Branch `perf/051-lighter-site` → investigation on the live site → owner's choices → implementation → tests and browser checks → adversarial diff review → fixes above → gates rerun → owner's look at a local build → merge → push → deploy.
+Branch `perf/051-lighter-site` → investigation on the live site → design choices → implementation → tests and browser checks → adversarial diff review → fixes above → gates rerun → visual review of a local build → merge → push → deploy.

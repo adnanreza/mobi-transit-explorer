@@ -3,7 +3,7 @@
 Version 2 turns the two-month MVP into a multi-year data product with a distinctive, Apple-inspired visual identity. It is built for two audiences:
 
 1. **Mobi by Rogers** - demonstrate genuine love for the system and operational insight.
-2. **City of Vancouver, Computer Programmer III (Data Engineer)** - demonstrate real ETL/ELT, SQL, dimensional modeling, and data-quality craft on messy multi-year public data.
+2. **Data engineering hiring panels** - demonstrate real ETL/ELT, SQL, dimensional modeling, and data-quality craft on messy multi-year public data.
 
 ## Direction
 
@@ -28,7 +28,7 @@ The offline data pipeline (`pipeline/`) is build-time tooling, like the existing
 | 023 | `feature/yearly-story` | Year-over-year narrative section: growth, seasonality, COVID, e-bikes, weather |
 | 024 | `feature/explorer-refresh` | Explorer rebuilt on multi-year data: filters, station profiles, opportunities |
 | 025 | `feature/methodology-case-study` | Methodology rewritten as a data-engineering case study; README and copy pass |
-| 026 | `feature/interactive-map` | Zoomable MapLibre GL map on the OpenFreeMap basemap (supersedes 021's static SVG at the owner's request) |
+| 026 | `feature/interactive-map` | Zoomable MapLibre GL map on the OpenFreeMap basemap (supersedes 021's static SVG) |
 | 027 | `feature/motion-polish` | Subtle Apple-style motion: staggered reveals, count-up numerals, charts that draw on arrival, scrollspy nav |
 | 028 | `feature/data-integrity-fixes` | External-review response: membership retention, station crosswalk, negative distances, cross-file-only dedup, license posture |
 
@@ -57,7 +57,7 @@ unless noted. Full detail lives in `docs/features/NNN-*.md`.
 | 037 | Skeleton loaders + iOS blank-chart fix |
 | 038 | adnanreza.com design language, cross-engine sweep 48/48 |
 | 039 | June 2026 data: first live monthly update |
-| 040 | Personal requests + how-new-data-lands notes (two owner corrections) |
+| 040 | Personal requests + how-new-data-lands notes (with two route corrections) |
 | 041 | Transit Coverage map view + fourth request |
 | 042 | Encoding legibility: legends say what marks mean |
 | 043 | Theme-flip map crash: paint raced the style load |
@@ -65,10 +65,21 @@ unless noted. Full detail lives in `docs/features/NNN-*.md`.
 | 045 | Air quality: smoke days and ridership |
 | 046 | ICBC cyclist crash context, per station (4 review rounds) |
 | 047 | Audit gap sweep across 038-046 |
+| 048 | Station catchment equity: demand and demographics at the uncovered eight |
+| 049 | July 2026 data: routine monthly refresh |
+| 050 | August to October 2026 data + frozen dock snapshot for the equity study |
+| 051 | Lighter site: hand-built SVG charts, calm motion, split station payload |
+| 052 | Single day boundary for both PM2.5 air-quality sources |
+| 053 | Forecast yearly retrain: grade each year out of sample |
+| 054 | Persistent station location record (`station_locations.csv`) + off-list markers |
+| 055 | Missing-chunk deploy recovery + static `404.html` |
+| 056 | Air-quality fetcher tracks BC ENV verified archive automatically |
+| 057 | Leisure destination rule includes Spanish Banks |
+| 058 | Public repo presentation, license split, doc sync, and DX polish |
 
 ## Deployment
 
-Cloudflare Pages, serving the static `dist/` build at `mobi-transit-explorer.adnanreza.com` (domain DNS is on Cloudflare). The host runs `npm run build` only; the Python pipeline runs locally and its JSON outputs are committed, so no server-side runtime is ever required.
+Cloudflare Pages, serving the static `dist/` build at `mobi-transit-explorer.adnanreza.com` (domain DNS is on Cloudflare). Production deploys upload the locally built `dist/` bundle directly (`npm run build`); the Python pipeline runs locally and its JSON outputs are committed, so no server-side runtime is ever required.
 
 ## Data license
 

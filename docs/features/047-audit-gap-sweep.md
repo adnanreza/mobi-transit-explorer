@@ -2,7 +2,7 @@
 
 ## Context
 
-An owner-requested audit of the last nine specs (2026-07-30) found the work
+An audit of the last nine specs (2026-07-30) found the work
 sound overall — every suite green, the freshness gate passing, spec 046
 exemplary — but surfaced one latent crash, two already-wrong published
 numbers, and a pattern: spec 045 (air quality) received one review round
@@ -148,5 +148,5 @@ not derive, so sweep it for artifact-mirroring counts each month.
 ## Lifecycle
 
 Implemented on `fix/047-audit-gap-sweep` from the 2026-07-30 audit findings,
-all of which the owner asked to be fixed ("take all of these"). Merged to
+all of which were prioritized and fixed together. Merged to
 main, pushed, deployed 2026-07-30.

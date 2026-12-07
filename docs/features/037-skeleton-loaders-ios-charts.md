@@ -2,10 +2,10 @@
 
 ## Context
 
-Two linked owner reports. (1) Charts render blank on a real iPhone (Safari) —
+Two linked issues. (1) Charts render blank on a real iPhone (Safari) —
 reported twice; the previous mount-timing fix (spec: threshold 0 + rootMargin,
 in `fix/mobile-charts`) did **not** resolve it on-device. (2) On a slow
-connection the owner wants skeleton loaders for graphs / maps / tables.
+connection needs skeleton loaders for graphs / maps / tables.
 
 Both are solved by the same architecture, so they ship together.
 
@@ -63,10 +63,10 @@ which never purges — hence unreproducible in Playwright.
   measurement artifact, not a real-user overflow.)
 - Visual check: the previously-blank growth chart renders correctly under
   CPU throttle; `MapSkeleton` and `ChartSkeleton` reviewed on-device-size.
-- On-device confirmation on the owner's iPhone is still required (the purge is
+- On-device confirmation on a real iPhone is still required (the purge is
   not reproducible via automation).
 
 ## Lifecycle
 
 Branch `feature/skeleton-loaders` → commit → merge to `main` → push → build →
-`wrangler pages deploy dist` → owner verifies on their iPhone.
+`wrangler pages deploy dist` → verify on a real iPhone.

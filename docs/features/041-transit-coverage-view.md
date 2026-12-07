@@ -2,7 +2,7 @@
 
 ## Context
 
-The owner's "crazier" ask: a Mobi dock at every SkyTrain station in Vancouver proper, naming Nanaimo, Renfrew, Rupert, 29th Avenue, and Joyce–Collingwood as the ones without docks nearby. Verified against the artifacts, the claim is stronger than the ask: the split is perfectly binary. Twelve rapid-transit stations have a dock within ~210 m of the door; the other eight — the five named plus the Canada Line's whole southern leg (Marine Drive 3.9 km, Langara–49th 2.1 km, Oakridge–41st 1.3 km) — have none within a kilometre. There is no middle ground in the data. That earned both a fourth Personal Request and a third map view to draw it.
+The bigger ask: a Mobi dock at every SkyTrain station in Vancouver proper, naming Nanaimo, Renfrew, Rupert, 29th Avenue, and Joyce–Collingwood as the ones without docks nearby. Verified against the artifacts, the claim is stronger than the ask: the split is perfectly binary. Twelve rapid-transit stations have a dock within ~210 m of the door; the other eight — the five named plus the Canada Line's whole southern leg (Marine Drive 3.9 km, Langara–49th 2.1 km, Oakridge–41st 1.3 km) — have none within a kilometre. There is no middle ground in the data. That earned both a fourth Personal Request and a third map view to draw it.
 
 ## Changes
 
@@ -22,4 +22,4 @@ The owner's "crazier" ask: a Mobi dock at every SkyTrain station in Vancouver pr
 
 ## Lifecycle
 
-Branch `feat/041-transit-coverage` → implement → verify → merge to main → push → deploy to CF Pages → owner flips the map to Coverage on the phone.
+Branch `feat/041-transit-coverage` → implement → verify → merge to main → push → deploy to CF Pages → check the Coverage view on mobile.
