@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { buildImmutableAssetHeaders, CLOUDFLARE_MAX_HEADER_RULES } from "@/lib/asset-headers";
+import {
+  buildImmutableAssetHeaders,
+  CLOUDFLARE_MAX_HEADER_RULES,
+  IMMUTABLE_CACHE_CONTROL,
+} from "@/lib/asset-headers";
 
 describe("buildImmutableAssetHeaders", () => {
-  it("emits sorted exact-path immutable rules for hashed assets only", () => {
+  it("emits sorted exact-path immutable rules and excludes non-assets, maps, wildcards, and placeholders", () => {
     const out = buildImmutableAssetHeaders([
       "index.html",
       "404.html",
       "og-image.png",
+      "assets/*",
+      "assets/:slug.js",
+      "assets/chunk#bad.js",
+      "assets/chunk?bad.js",
       "assets/index-Abc123.js.map",
       "assets/stations-Def456.js",
       "assets/index-Abc123.js",
@@ -16,30 +24,32 @@ describe("buildImmutableAssetHeaders", () => {
 
     const ruleLines = out
       .split("\n")
-      .filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
-    const paths = ruleLines.filter((line) => line.startsWith("/"));
+      .filter((line) => line !== "" && !line.startsWith("#"));
 
-    expect(paths.some((p) => p.includes("*"))).toBe(false);
-    expect(out).not.toContain("index.html");
-    expect(out).not.toContain("404.html");
-    expect(out).not.toContain("og-image.png");
-    expect(out).not.toContain(".map");
-
-    expect(paths).toEqual([
+    expect(ruleLines).toEqual([
       "/assets/index-Abc123.js",
+      `  ${IMMUTABLE_CACHE_CONTROL}`,
       "/assets/inter-tight-latin-wght-normal-Xyz789.woff2",
+      `  ${IMMUTABLE_CACHE_CONTROL}`,
       "/assets/stations-Def456.js",
+      `  ${IMMUTABLE_CACHE_CONTROL}`,
     ]);
-    expect(out).toContain(
-      "/assets/index-Abc123.js\n  Cache-Control: public, max-age=31536000, immutable",
+  });
+
+  it("throws when no assets are emitted", () => {
+    expect(() => buildImmutableAssetHeaders(["index.html", "404.html"])).toThrow(
+      /at least one emitted file/,
     );
   });
 
-  it("refuses to exceed Cloudflare Pages' 100-rule _headers limit", () => {
-    const tooMany = Array.from(
-      { length: CLOUDFLARE_MAX_HEADER_RULES + 1 },
+  it("allows 100 rules and throws on 101 (Cloudflare Pages limit)", () => {
+    const atLimit = Array.from(
+      { length: CLOUDFLARE_MAX_HEADER_RULES },
       (_, i) => `assets/chunk-${String(i).padStart(3, "0")}-abc.js`,
     );
-    expect(() => buildImmutableAssetHeaders(tooMany)).toThrow(/exceeding Cloudflare Pages/);
+    expect(() => buildImmutableAssetHeaders(atLimit)).not.toThrow();
+
+    const overLimit = [...atLimit, "assets/chunk-100-abc.js"];
+    expect(() => buildImmutableAssetHeaders(overLimit)).toThrow(/exceeding Cloudflare Pages/);
   });
 });

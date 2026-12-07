@@ -118,7 +118,7 @@ React · TypeScript · Vite · Tailwind CSS · shadcn/ui patterns · SVG charts 
 
 ## Deployment
 
-Cloudflare Pages serving `dist/` at [mobi-transit-explorer.adnanreza.com](https://mobi-transit-explorer.adnanreza.com). Build: `npm run build`, output `dist`, Node 20.19+. No server-side configuration.
+Cloudflare Pages serving `dist/` at [mobi-transit-explorer.adnanreza.com](https://mobi-transit-explorer.adnanreza.com). Build: `npm run build`, output `dist`, Node 20.19+. No server-side runtime; the build emits `dist/_headers` with exact-path cache rules for Cloudflare Pages.
 
 ## License and credits
 

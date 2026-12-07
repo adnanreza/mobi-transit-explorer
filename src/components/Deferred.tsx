@@ -1,10 +1,11 @@
 import { Component, Suspense, type ReactNode } from "react";
 
-// Parts of the page that need the large station and flow data arrive in
-// their own files after first paint. Deferred shows a still outline while a
-// part loads, and a plain sentence if its file never arrives (a dropped
-// connection, a deploy that replaced the file mid-visit). Without the
-// boundary a failed load would unmount the whole page.
+// Below-the-fold parts of the page that carry heavier UI or data modules
+// (Forecast, Methodology, and the station/flow sections) arrive in their own
+// files after first paint. Deferred shows a still outline while a part loads,
+// and a plain sentence if its file never arrives (a dropped connection, a
+// deploy that replaced the file mid-visit). Without the boundary a failed
+// load would unmount the whole page.
 
 type LoadBoundaryProps = { what: string; anchorId?: string; children: ReactNode };
 

@@ -133,21 +133,42 @@ test("the first screen does not wait on the station data or the extended font", 
 
 test("dist/_headers pins immutable caching only to exact emitted asset paths", () => {
   const distDir = path.resolve(process.cwd(), "dist");
+  const assetsDir = path.join(distDir, "assets");
   const headers = fs.readFileSync(path.join(distDir, "_headers"), "utf8");
-  const rulePaths = headers
+
+  // Parse raw lines without trimming leading spaces so indentation mistakes fail.
+  const ruleLines = headers
     .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("/"));
+    .filter((line) => line !== "" && !line.startsWith("#"));
+
+  expect(ruleLines.length % 2).toBe(0);
+  const rulePaths: string[] = [];
+  for (let i = 0; i < ruleLines.length; i += 2) {
+    const pathLine = ruleLines[i];
+    const headerLine = ruleLines[i + 1];
+    expect(pathLine).toMatch(/^\/assets\/[^*:\s#?]+$/);
+    expect(headerLine).toBe("  Cache-Control: public, max-age=31536000, immutable");
+    rulePaths.push(pathLine);
+  }
+
   const emittedAssets = fs
-    .readdirSync(path.join(distDir, "assets"))
-    .filter((file) => !file.endsWith(".map"))
-    .map((file) => `/assets/${file}`)
+    .readdirSync(assetsDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && !entry.name.endsWith(".map"))
+    .map((entry) => {
+      const rel = path.relative(assetsDir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+      return `/assets/${rel}`;
+    })
     .sort();
 
   expect(rulePaths).toEqual(emittedAssets);
   expect(rulePaths.length).toBeGreaterThan(0);
   expect(rulePaths.length).toBeLessThanOrEqual(100);
-  expect(rulePaths.some((p) => p.includes("*"))).toBe(false);
+
+  // Spec 059: flows.json stays out of the stations chunk.
+  const stationChunk = emittedAssets.find((p) => /^\/assets\/stations-.*\.js$/.test(p));
+  expect(stationChunk).toBeTruthy();
+  const stationSource = fs.readFileSync(path.join(distDir, stationChunk!.slice(1)), "utf8");
+  expect(stationSource).not.toContain("networkDailyRebalancing");
 });
 
 // Phones. The first version of these charts passed every test above and still

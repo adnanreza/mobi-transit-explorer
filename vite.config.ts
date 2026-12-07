@@ -34,6 +34,7 @@ function immutableAssetHeaders(): Plugin {
   return {
     name: "immutable-asset-headers",
     apply: "build",
+    enforce: "post",
     generateBundle(_options, bundle) {
       this.emitFile({
         type: "asset",
